@@ -446,9 +446,8 @@ def build_advanced_server(
                     if initial_history is not None
                     else None
                 ),
-                # Sent only when given, so a call without attributes stays the
-                # exact request it was before attributes existed.
-                **({"attributes": attributes} if attributes is not None else {}),
+                # The SDK leaves `attributes` out of the request when it is None.
+                attributes=attributes,
             ),
         )
 

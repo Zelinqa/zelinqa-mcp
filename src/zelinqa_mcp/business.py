@@ -266,8 +266,7 @@ def build_business_server(
                         response = await client.get_session(resume_id)
                     else:
                         response = await client.create_session(
-                            client_reference=conversation,
-                            **({"attributes": attributes} if attributes is not None else {}),
+                            client_reference=conversation, attributes=attributes
                         )
                         created = True
                 entries[conversation] = Entry(
