@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from zelinqa.errors import (
+    ZelinqaAPIError,
     ZelinqaAuthenticationError,
     ZelinqaConnectionError,
     ZelinqaInsufficientScopeError,
@@ -754,3 +755,104 @@ async def test_the_client_is_built_once_and_only_on_demand() -> None:
         await call_tool(session, "zelinqa_get_session", session_id=SESSION_ID)
 
     assert len(built) == 1
+
+
+async def test_create_session_forwards_known_visitor_attributes(client: FakeRuntimeClient) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_create_session",
+                client_reference="crm-lead-8844",
+                attributes={"Customer type": "Business", "Interests": ["Law", "Health"]},
+            )
+        )
+
+    sent = client.calls_to("create_session")[0].kwargs
+    assert sent["attributes"] == {"Customer type": "Business", "Interests": ["Law", "Health"]}
+
+
+async def test_create_session_without_attributes_sends_none(client: FakeRuntimeClient) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        structured(await call_tool(session, "zelinqa_create_session"))
+
+    assert client.calls_to("create_session")[0].kwargs["attributes"] is None
+
+
+async def test_apply_events_accepts_attributes_alone(client: FakeRuntimeClient) -> None:
+    client.queue(
+        "apply_events", session_state(versions={**SESSION_NEUVE["versions"], "state_version": 4})
+    )
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_apply_events",
+                session_id=SESSION_ID,
+                state_version=3,
+                client_updates={"attributes": {"Customer type": "Individual"}},
+            )
+        )
+
+    sent = client.calls_to("apply_events")[0].kwargs
+    assert sent["client_updates"] == {"attributes": {"Customer type": "Individual"}}
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {},
+        {"": "Business"},
+        {"Customer type": ""},
+        {"Customer type": []},
+        {f"attribute_{index}": "value" for index in range(11)},
+    ],
+)
+async def test_invalid_attributes_are_rejected_before_the_api(
+    client: FakeRuntimeClient, attributes: dict
+) -> None:
+    async with connect(client) as session:
+        message = error_text(
+            await call_tool(session, "zelinqa_create_session", attributes=attributes)
+        )
+
+    assert "validation error" in message.lower() or "invalid_request" in message
+    assert client.calls_to("create_session") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "hint"),
+    [
+        ("attribute_unknown", "use only attributes configured in the project"),
+        ("attribute_value_unknown", "use one of its choices"),
+    ],
+)
+async def test_attribute_errors_tell_the_host_how_to_fix_them(
+    client: FakeRuntimeClient, code: str, hint: str
+) -> None:
+    client.queue(
+        "create_session",
+        ZelinqaAPIError(
+            "Rejected attribute.",
+            status_code=422,
+            code=code,
+            request_id="req_attr",
+            details={"attribute": "Customer type"},
+        ),
+    )
+
+    async with connect(client) as session:
+        message = error_text(
+            await call_tool(
+                session, "zelinqa_create_session", attributes={"Customer type": "Partner"}
+            )
+        )
+
+    assert code in message
+    assert hint in message
+    assert "request_id=req_attr" in message

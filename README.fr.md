@@ -11,10 +11,10 @@ de question et de décision ainsi que la version de l'état.
 
 | Outil | Fonction |
 |---|---|
-| `zelinqa_start` | Démarrer ou retrouver une conversation nommée et sa première question ou la question en attente |
+| `zelinqa_start` | Démarrer ou retrouver une conversation nommée et sa première question ou la question en attente ; attributs du visiteur facultatifs (`attributes`) |
 | `zelinqa_next_question` | Envoyer la réponse et obtenir la suite ; sans réponse, réafficher la question en attente sans consommer de tour |
 | `zelinqa_add_context` | Ajouter un résumé de contexte |
-| `zelinqa_adjust` | Appliquer des données confirmées ou des statuts sans consommer de tour |
+| `zelinqa_adjust` | Appliquer des données confirmées, des attributs du visiteur ou des statuts sans consommer de tour |
 | `zelinqa_status` | Relire la progression et la question en attente |
 | `zelinqa_feedback` | Enregistrer le résultat métier observé |
 | `zelinqa_forget` | Libérer la mémoire locale, sans supprimer les données serveur |
@@ -41,6 +41,14 @@ Si le système connaît déjà une réponse, `zelinqa_adjust` accepte une donné
 (`id`, `status: achieved | not_achieved | excluded`) ou l'objectif
 (`achieved | not_achieved`). Utiliser les identifiants métier configurés, jamais
 des valeurs inventées. Une erreur de conflit exige `zelinqa_status` avant de réessayer.
+
+Si le système connaît déjà un attribut du visiteur, par exemple le type de
+client lu dans le CRM, `zelinqa_start` et `zelinqa_adjust` l'acceptent dans
+`attributes` (`{"Type de client": "Professionnel"}`) : la question de tri n'est
+jamais posée, et seules les questions de ce visiteur peuvent sortir.
+`attribute_unknown` ou `attribute_value_unknown` signalent un attribut ou un
+choix absent du projet ; rien n'est appliqué.
+
 `zelinqa_adjust` et `zelinqa_add_context` peuvent remplacer la question en attente,
 par exemple quand l'information qu'elle demandait est désormais connue : toujours
 poser la question renvoyée. Si la personne a déjà répondu à une question remplacée,

@@ -147,16 +147,16 @@ The model calls `zelinqa_start`, asks the returned question in its own words, pa
 ▶ zelinqa_feedback        {"conversation": "lead-42", "result": "success"}
 ```
 
-Calling `zelinqa_next_question` without a reply only redisplays the pending question. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. `zelinqa_adjust` and `zelinqa_add_context` can replace the pending question, for example when the information it asked for is now known: always ask the question they return. The full answering rules are in [docs/operations.md](docs/operations.md).
+Calling `zelinqa_next_question` without a reply only redisplays the pending question. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. When it knows a visitor attribute, for example the customer type, pass it to `zelinqa_start` as `attributes` (`{"Customer type": "Business"}`): the sorting question is never asked and only the questions for that visitor can come up. `zelinqa_adjust` and `zelinqa_add_context` can replace the pending question, for example when the information it asked for is now known: always ask the question they return. The full answering rules are in [docs/operations.md](docs/operations.md).
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `zelinqa_start` | Start or recover a named conversation and return its first or pending question |
+| `zelinqa_start` | Start or recover a named conversation and return its first or pending question; optional visitor `attributes` |
 | `zelinqa_next_question` | Record the person's reply and return the next question; without a reply, redisplay the pending question without a new turn |
 | `zelinqa_add_context` | Add a context summary without asking a question |
-| `zelinqa_adjust` | Apply confirmed data, dimension statuses or an objective override without consuming a turn |
+| `zelinqa_adjust` | Apply confirmed data, visitor attributes, dimension statuses or an objective override without consuming a turn |
 | `zelinqa_status` | Refresh progress and the pending question |
 | `zelinqa_feedback` | Record an observed business result: success, partial or failure |
 | `zelinqa_forget` | Free the local handle; does **not** delete API data |

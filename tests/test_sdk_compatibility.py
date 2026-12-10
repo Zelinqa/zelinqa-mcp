@@ -40,3 +40,13 @@ def test_sdk_accepts_stop_reasons_and_warnings_from_a_later_release() -> None:
 
     assert decision.stop_reason == "a_future_stop_reason"
     assert decision.warnings == ["a_future_warning"]
+
+
+def test_sdk_accepts_visitor_attributes_at_session_creation() -> None:
+    """The MCP server forwards `attributes`: the pinned SDK must accept them (1.1.0+)."""
+
+    import inspect
+
+    from zelinqa import AsyncZelinqaClient
+
+    assert "attributes" in inspect.signature(AsyncZelinqaClient.create_session).parameters

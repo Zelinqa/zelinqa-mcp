@@ -60,6 +60,7 @@ class FakeRuntimeClient:
         client_reference: str | None = None,
         max_turns: int | None = None,
         initial_history: Any = None,
+        attributes: Any = None,
         idempotency_key: str | None = None,
     ) -> Any:
         return self._resolve(
@@ -68,6 +69,7 @@ class FakeRuntimeClient:
                 "client_reference": client_reference,
                 "max_turns": max_turns,
                 "initial_history": initial_history,
+                "attributes": attributes,
             },
         )
 

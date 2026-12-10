@@ -21,7 +21,13 @@ from zelinqa.models import FeedbackResult, NextResponse, QuestionOutcome, Sessio
 
 from . import __version__
 from ._errors import translated_errors
-from ._inputs import ClientUpdatesInput, DataUpdateInput, DimensionUpdateInput, ObjectiveUpdateInput
+from ._inputs import (
+    ClientUpdatesInput,
+    DataUpdateInput,
+    DimensionUpdateInput,
+    ObjectiveUpdateInput,
+    VisitorAttributes,
+)
 from ._payloads import scrub_secrets
 from .server import ClientFactory, _ServerState
 
@@ -71,7 +77,8 @@ What the engine reads
 
 Also available, none consumes a turn
 - zelinqa_add_context: something useful said outside a question.
-- zelinqa_adjust: a value or dimension status your system already knows.
+- zelinqa_adjust: a value, visitor attribute or dimension status your system
+  already knows.
 - zelinqa_status: the pending question and progress, to resynchronise after
   an error or a conflict.
 - zelinqa_forget: free this process's memory; server data is kept.
@@ -234,9 +241,17 @@ def build_business_server(
 
     @server.tool(
         name="zelinqa_start",
-        description="Start or recover a named conversation and get its first (or pending) question. Reusing a name returns its current state, not a new session.",
+        description=(
+            "Start or recover a named conversation and get its first (or pending) question. "
+            "Reusing a name returns its current state, not a new session. Optional "
+            "`attributes`: visitor attribute values your system already knows (for example "
+            "the customer type from a CRM); the matching sorting question is then never asked."
+        ),
     )
-    async def start(conversation: Conversation) -> dict[str, Any]:
+    async def start(
+        conversation: Conversation, attributes: VisitorAttributes | None = None
+    ) -> dict[str, Any]:
+        created = False
         async with registry_lock:
             if conversation not in entries:
                 if len(entries) >= capacity:
@@ -247,17 +262,26 @@ def build_business_server(
                 with translated_errors(business=True):
                     resume_id = os.environ.get("ZELINQA_SESSION_ID")
                     resume_name = os.environ.get("ZELINQA_CONVERSATION", "conversation")
-                    response = (
-                        await client.get_session(resume_id)
-                        if resume_id and conversation == resume_name
-                        else await client.create_session(client_reference=conversation)
-                    )
+                    if resume_id and conversation == resume_name:
+                        response = await client.get_session(resume_id)
+                    else:
+                        response = await client.create_session(
+                            client_reference=conversation,
+                            **({"attributes": attributes} if attributes is not None else {}),
+                        )
+                        created = True
                 entries[conversation] = Entry(
                     AsyncSession(client, response), business_view(response)
                 )
         # Keep the created handle even if its first /next fails. A retry must
         # reconcile this session rather than silently creating another one.
         async with mutation(conversation) as entry:
+            if attributes is not None and not created:
+                # An existing conversation: the values are applied as an update,
+                # without consuming a turn.
+                entry.view = business_view(
+                    await entry.session.apply_events(client_updates={"attributes": attributes})
+                )
             return await ensure_question(entry)
 
     @server.tool(
@@ -332,9 +356,10 @@ def build_business_server(
     @server.tool(
         name="zelinqa_adjust",
         description=(
-            "Apply confirmed business data, dimension statuses or an objective override "
-            "without asking a question or consuming a turn. Use configured information "
-            "and dimension IDs; never invent values or mark an unverified result achieved. "
+            "Apply confirmed business data, visitor attribute values, dimension statuses or "
+            "an objective override without asking a question or consuming a turn. Use "
+            "configured information, attribute and dimension IDs; never invent values or "
+            "mark an unverified result achieved. "
             "The pending question can change, for example when it asked for data that is "
             "now known: ask the question returned."
         ),
@@ -346,9 +371,10 @@ def build_business_server(
         ] = None,
         data: Annotated[list[DataUpdateInput] | None, Field(min_length=1, max_length=100)] = None,
         objective: Literal["achieved", "not_achieved"] | None = None,
+        attributes: VisitorAttributes | None = None,
     ) -> dict[str, Any]:
-        if dimensions is None and data is None and objective is None:
-            raise ToolError("invalid_request: provide dimensions, data or objective")
+        if dimensions is None and data is None and objective is None and attributes is None:
+            raise ToolError("invalid_request: provide dimensions, data, objective or attributes")
         if dimensions is not None and len({item.id for item in dimensions}) != len(dimensions):
             raise ToolError("invalid_request: duplicate dimension IDs in one adjustment")
         if data is not None and len({item.id for item in data}) != len(data):
@@ -373,6 +399,7 @@ def build_business_server(
                 if objective is not None
                 else None
             ),
+            attributes=attributes,
         )
         async with mutation(conversation) as entry:
             entry.view = business_view(

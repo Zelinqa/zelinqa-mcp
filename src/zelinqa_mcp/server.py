@@ -31,6 +31,7 @@ from ._inputs import (
     MetadataValue,
     PreviousTurnInput,
     SelectionInput,
+    VisitorAttributes,
 )
 from ._payloads import state_version_of, to_payload, with_state_version
 
@@ -63,7 +64,12 @@ Returns the initial session state, including `state_version` (0) and \
 `max_turns`. No question yet: call zelinqa_next next.
 
 `initial_history` is only for a conversation that started outside Zelinqa; it is \
-consumed once to build the initial state and is never stored or returned."""
+consumed once to build the initial state and is never stored or returned.
+
+`attributes` gives visitor attribute values your system already knows (for \
+example the customer type from a CRM): the matching sorting question is never \
+asked. An unknown attribute or value is refused with `attribute_unknown` or \
+`attribute_value_unknown` and nothing is created."""
 
 _RESUME_SESSION_DESCRIPTION = """\
 Pick an existing Zelinqa session back up and re-learn its `state_version`.
@@ -169,6 +175,7 @@ class ZelinqaRuntimeClient(Protocol):
         client_reference: str | None = ...,
         max_turns: int | None = ...,
         initial_history: Sequence[Mapping[str, Any]] | None = ...,
+        attributes: Mapping[str, str | Sequence[str]] | None = ...,
     ) -> Any: ...
 
     async def next(
@@ -426,6 +433,7 @@ def build_advanced_server(
                 default=None, max_length=100, description="Conversation started outside Zelinqa."
             ),
         ] = None,
+        attributes: VisitorAttributes | None = None,
     ) -> dict[str, Any]:
         client = await state.client()
         return await _invoke(
@@ -438,6 +446,9 @@ def build_advanced_server(
                     if initial_history is not None
                     else None
                 ),
+                # Sent only when given, so a call without attributes stays the
+                # exact request it was before attributes existed.
+                **({"attributes": attributes} if attributes is not None else {}),
             ),
         )
 

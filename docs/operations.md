@@ -28,7 +28,15 @@ It accepts:
   statuses `achieved`, `not_achieved` and `excluded`;
 - `data: [{"id": "configured_information_id", "value": 2500}]`, or the operations
   `unset` and `not_applicable` without a value;
-- `objective: "not_achieved"`.
+- `objective: "not_achieved"`;
+- `attributes: {"Customer type": "Business"}`: visitor attribute values, by
+  attribute ID or name, each one choice of its sorting question (its value or
+  its label), or a list of choices when that question accepts several answers.
+  The sorting question is then never asked.
+
+`zelinqa_start` accepts the same `attributes` when the conversation starts.
+`attribute_unknown` and `attribute_value_unknown` mean the attribute or the
+choice is not configured in the project: fix the call, nothing was applied.
 
 These are configured business IDs, not session or decision IDs. Use only verified
 information. `adjust` does not consume a turn and returns the usual business view.

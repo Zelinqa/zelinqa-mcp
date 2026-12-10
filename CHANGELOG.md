@@ -1,7 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — Unreleased
 
+- Visitor attributes. `zelinqa_start` accepts optional `attributes`, the values
+  your system already knows about the visitor, for example
+  `{"Customer type": "Business"}`: the matching sorting question is never
+  asked, and only the questions filed under that value (or asked to everyone)
+  can come up. On an existing conversation, the values are applied without
+  consuming a turn. `zelinqa_adjust` accepts `attributes` too. In advanced
+  mode, `zelinqa_create_session` takes `attributes`, and `client_updates`
+  accepts `attributes` in `zelinqa_next` and `zelinqa_apply_events`.
+- The errors `attribute_unknown` and `attribute_value_unknown` tell the host
+  how to fix the call: use only attributes and choices configured in the
+  project.
+- Require `zelinqa>=1.1.0,<2`, the SDK version that sends `attributes` when a
+  session is created. Calls without attributes send the same request as before.
 - Document that `zelinqa_adjust` and `zelinqa_add_context` can replace the
   pending question when the conversation state changes, for example when the
   information it asked for becomes known. The returned view shows the

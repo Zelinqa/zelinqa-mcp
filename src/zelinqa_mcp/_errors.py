@@ -36,6 +36,19 @@ AUTH_HINT = (
 AUTH_MESSAGE = f"unauthorized: {AUTH_HINT}"
 CONFLICT_HINT = "call zelinqa_get_session then retry"
 
+# Visitor attributes: the host can only correct these by using what the project
+# configures, so the hint says where the valid values come from.
+ATTRIBUTE_HINTS = {
+    "attribute_unknown": (
+        "this project has no attribute with that ID or name; use only attributes "
+        "configured in the project, or omit `attributes`"
+    ),
+    "attribute_value_unknown": (
+        "that value is not a choice of the attribute's sorting question; use one of its "
+        "choices (value or label), or omit the attribute"
+    ),
+}
+
 
 def auth_message(error: ZelinqaAPIError) -> str:
     """Readable message for an authentication or gateway authorization refusal."""
@@ -76,8 +89,11 @@ def tool_error_for(error: Exception) -> ToolError:
     if isinstance(error, ZelinqaAPIError):
         parts = [_envelope_message(error)]
         details = _compact_details(getattr(error, "details", None))
-        if getattr(error, "code", None) == "state_version_conflict":
+        code = getattr(error, "code", None)
+        if code == "state_version_conflict":
             parts.append(CONFLICT_HINT)
+        if code in ATTRIBUTE_HINTS:
+            parts.append(ATTRIBUTE_HINTS[code])
         if details:
             parts.append(details)
         return ToolError(" — ".join(parts))

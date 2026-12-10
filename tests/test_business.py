@@ -613,3 +613,79 @@ async def test_start_first_question_does_not_block_other_conversations():
                 release.set()
         assert len(fake.calls_to("create_session")) == 2
         assert len(fake.calls_to("next")) == 2
+
+
+async def test_start_sends_known_attributes_with_the_new_session():
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        structured(
+            await client.call_tool(
+                "zelinqa_start",
+                {"conversation": "demo", "attributes": {"Customer type": "Business"}},
+            )
+        )
+
+    assert fake.calls_to("create_session")[0].kwargs["attributes"] == {"Customer type": "Business"}
+    assert not fake.calls_to("apply_events"), "no extra update for a new session"
+
+
+async def test_start_applies_attributes_to_an_existing_conversation_without_a_turn():
+    updated = pending_state()
+    updated["versions"]["state_version"] += 1
+    fake = fixture_client().queue("apply_events", updated)
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        result = structured(
+            await client.call_tool(
+                "zelinqa_start",
+                {"conversation": "demo", "attributes": {"Customer type": "Individual"}},
+            )
+        )
+
+    assert len(fake.calls_to("create_session")) == 1, "the same session is reused"
+    sent = fake.calls_to("apply_events")[0].kwargs
+    assert sent["client_updates"] == {"attributes": {"Customer type": "Individual"}}
+    assert sent["context_update"] is None
+    assert result["turn_count"] == DECISION_NORMALE["turn_count"]
+
+
+async def test_adjust_sends_visitor_attributes():
+    updated = pending_state()
+    updated["versions"]["state_version"] += 1
+    fake = fixture_client().queue("apply_events", updated)
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        structured(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "attributes": {"Interests": ["Law", "Health"]}},
+            )
+        )
+
+    sent = fake.calls_to("apply_events")[0].kwargs
+    assert sent["client_updates"] == {"attributes": {"Interests": ["Law", "Health"]}}
+
+
+async def test_unknown_attribute_value_is_explained_to_the_host():
+    from zelinqa.errors import ZelinqaAPIError
+
+    fake = fixture_client().queue(
+        "apply_events",
+        ZelinqaAPIError(
+            "Unknown value.",
+            status_code=422,
+            code="attribute_value_unknown",
+            request_id="req_attr",
+        ),
+    )
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        message = error_text(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "attributes": {"Customer type": "Partner"}},
+            )
+        )
+
+    assert "attribute_value_unknown" in message
+    assert "use one of its choices" in message

@@ -253,6 +253,28 @@ class ObjectiveUpdateInput(_Input):
         return self
 
 
+VisitorAttributeChoice = Annotated[str, Field(min_length=1, max_length=500)]
+
+VISITOR_ATTRIBUTES_DESCRIPTION = (
+    "Attribute values your system already knows about the visitor, for example the "
+    'customer type read from a CRM: {"Customer type": "Business"}. Key: the attribute '
+    "ID or name. Value: one choice of its sorting question (its value or its label), "
+    "or a list of choices when that question accepts several answers. The sorting "
+    "question is then never asked, and only the questions filed under that value (or "
+    "asked to everyone) can come up. Use only attributes and choices configured in "
+    "the project; never guess them."
+)
+
+VisitorAttributes = Annotated[
+    dict[
+        Annotated[str, Field(min_length=1, max_length=128)],
+        VisitorAttributeChoice
+        | Annotated[list[VisitorAttributeChoice], Field(min_length=1, max_length=50)],
+    ],
+    Field(min_length=1, max_length=10, description=VISITOR_ATTRIBUTES_DESCRIPTION),
+]
+
+
 class ClientUpdatesInput(_Input):
     """Explicit updates from the calling system. They win over inference."""
 
@@ -261,11 +283,17 @@ class ClientUpdatesInput(_Input):
         list[DimensionUpdateInput] | None, Field(default=None, max_length=100)
     ] = None
     objective: ObjectiveUpdateInput | None = None
+    attributes: VisitorAttributes | None = None
 
     @model_validator(mode="after")
     def _require_one_field(self) -> Self:
-        if self.data is None and self.dimensions is None and self.objective is None:
-            raise ValueError("client_updates must carry data, dimensions or objective")
+        if (
+            self.data is None
+            and self.dimensions is None
+            and self.objective is None
+            and self.attributes is None
+        ):
+            raise ValueError("client_updates must carry data, dimensions, objective or attributes")
         return self
 
 
