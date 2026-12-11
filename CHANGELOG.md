@@ -2,28 +2,60 @@
 
 ## 1.1.0 — Unreleased
 
+### Added
+
 - Visitor attributes. `zelinqa_start` accepts optional `attributes`, the values
   your system already knows about the visitor, for example
-  `{"Customer type": "Business"}`: the matching sorting question is never
-  asked, and only the questions filed under that value (or asked to everyone)
-  can come up. On an existing conversation, the values are applied without
-  consuming a turn. `zelinqa_adjust` accepts `attributes` too. In advanced
-  mode, `zelinqa_create_session` takes `attributes`, and `client_updates`
-  accepts `attributes` in `zelinqa_next` and `zelinqa_apply_events`.
-- The errors `attribute_unknown` and `attribute_value_unknown` tell the host
-  how to fix the call: use only attributes and choices configured in the
-  project.
+  `{"Customer type": "Business"}`: the linked question is never asked, and only
+  the questions filed under that value (or asked to everyone) can come up. On
+  an existing conversation, the values are applied without consuming a turn.
+  `zelinqa_adjust` accepts `attributes` too. In advanced mode,
+  `zelinqa_create_session` takes `attributes`, and `client_updates` accepts
+  `attributes` in `zelinqa_next` and `zelinqa_apply_events`.
+- `zelinqa_describe`, in both modes: the visitor attributes with their allowed
+  values, the dimensions and the information of the published configuration,
+  to use in `zelinqa_start` and `zelinqa_adjust`. Read-only; it needs an API key
+  with the `configuration:read` scope and says so when the scope is missing.
+- `zelinqa_adjust` accepts `summary`, something useful said outside a question,
+  alone or with other updates in one call.
+- Every tool has a `title` and annotations: `zelinqa_status`,
+  `zelinqa_get_session`, `zelinqa_resume_session` and `zelinqa_describe` are
+  read-only; the other tools are not idempotent; no tool is destructive or
+  reaches beyond Zelinqa.
+- Every tool publishes a typed output schema. In advanced mode, the results
+  follow the SDK models, plus the top-level `state_version`.
+
+### Changed
+
+- The business view always has the same keys: `action`, `stop_reason` and
+  `status` are null when the call does not set them, `warnings` and
+  `degraded_reasons` are empty lists.
+- An update the API refuses as invalid (HTTP 400 or 422, for example
+  `attribute_unknown`) no longer requires `zelinqa_status` before the next
+  call: nothing was applied.
+- Argument errors read like the other tool errors: `invalid_request: ...` with
+  the field and the reason.
+- `free_text` in `zelinqa_next_question` is limited to 4,000 characters, as in
+  the SDK. In advanced mode, integers in `metadata` stay integers.
+- Tool descriptions are shorter. The turn rules of `zelinqa_next` moved to its
+  parameters and to the server instructions.
+- The texts seen by the agent say "linked question".
+- `zelinqa-mcp --help` no longer lists `--transport`, `--host` and `--port`:
+  HTTP stays disabled until it has authentication.
+- `zelinqa_adjust` and `zelinqa_add_context` can replace the pending question
+  when the conversation state changes, for example when the information it
+  asked for becomes known; the guide, tool descriptions, READMEs and skill say
+  to ask the returned question. In advanced mode, `zelinqa_apply_events` and
+  `zelinqa_next` describe the replaced `decision_id` that a `previous_turn` may
+  still cite once.
 - Require `zelinqa>=1.1.0,<2`, the SDK version that sends `attributes` when a
-  session is created. Calls without attributes send the same request as before.
-- Document that `zelinqa_adjust` and `zelinqa_add_context` can replace the
-  pending question when the conversation state changes, for example when the
-  information it asked for becomes known. The returned view shows the
-  replacement and `zelinqa_next_question` attaches the next reply to it. The
-  guide, tool descriptions, READMEs and skill say to ask the returned question,
-  and to send an answer to a replaced question with `zelinqa_add_context`.
-- Add a test covering a replaced pending question after both tools.
-- In advanced mode, `zelinqa_apply_events` and `zelinqa_next` describe the
-  replaced `decision_id` that a `previous_turn` may still cite once.
+  session is created, and `mcp>=2.3,<3`. Calls without attributes send the same
+  request as before.
+
+### Deprecated
+
+- `zelinqa_add_context`: use `zelinqa_adjust` with `summary`. It sends the same
+  request and will be removed in 2.0.
 
 ## 1.0.1 — 2026-09-29
 

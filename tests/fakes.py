@@ -11,7 +11,12 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from zelinqa.models import FeedbackResponse, NextResponse, SessionStateResponse
+from zelinqa.models import (
+    ConfigurationResponse,
+    FeedbackResponse,
+    NextResponse,
+    SessionStateResponse,
+)
 
 
 @dataclass(frozen=True)
@@ -136,6 +141,24 @@ class FakeRuntimeClient:
                 "metadata": metadata,
             },
         )
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+@dataclass
+class FakeConfigurationClient:
+    """Returns one configuration (or raises one SDK error) for every read."""
+
+    result: Any = None
+    calls: list[RecordedCall] = field(default_factory=list)
+    closed: bool = False
+
+    async def get_configuration(self, *, state: str = "published") -> Any:
+        self.calls.append(RecordedCall("get_configuration", {"state": state}))
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return ConfigurationResponse.model_validate(self.result)
 
     async def aclose(self) -> None:
         self.closed = True

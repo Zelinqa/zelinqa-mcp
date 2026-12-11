@@ -1,0 +1,4721 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Apply context or known data without consuming a turn: messages that did not go through Zelinqa (`context_update`), or values your system already knows (`client_updates`: data, visitor attributes, dimension or objective overrides). The pending decision is then recomputed: same candidates keep their `decision_id`, otherwise `pending_decision` carries a new decision, so ask the question it returns. Needs `context_update` or `client_updates`.",
+    "inputSchema": {
+      "$defs": {
+        "ClientUpdatesInput": {
+          "additionalProperties": false,
+          "description": "Explicit updates from the calling system. They win over inference.",
+          "properties": {
+            "attributes": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "description": "Visitor attribute values your system already knows, e.g. {\"Customer type\": \"Business\"}. Key: attribute ID or name. Value: a choice of its linked question (value or label), or a list when it accepts several. Never guess: zelinqa_describe lists them.",
+                  "maxProperties": 10,
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "maxLength": 128,
+                    "minLength": 1
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Attributes"
+            },
+            "data": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/DataUpdateInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Data"
+            },
+            "dimensions": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/DimensionUpdateInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dimensions"
+            },
+            "objective": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveUpdateInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "title": "ClientUpdatesInput",
+          "type": "object"
+        },
+        "ContextUpdateInput": {
+          "additionalProperties": false,
+          "description": "Context that appeared since the last Zelinqa call.\n\nEither a compact summary (`mode=\"summary\"` with `text`) or the ordered delta\nof new messages (`mode=\"messages\"` with `messages`). Never resend history\nZelinqa has already processed.",
+          "properties": {
+            "messages": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/ConversationMessageInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when mode is messages. New messages only, in order.",
+              "title": "Messages"
+            },
+            "mode": {
+              "enum": [
+                "summary",
+                "messages"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "maxLength": 16000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when mode is summary.",
+              "title": "Text"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "title": "ContextUpdateInput",
+          "type": "object"
+        },
+        "ConversationMessageInput": {
+          "additionalProperties": false,
+          "description": "One new message of a context delta, in conversational order.",
+          "properties": {
+            "message_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "question_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when this message carries a structured_answer, otherwise the call is rejected with invalid_previous_turn.",
+              "title": "Question Id"
+            },
+            "role": {
+              "enum": [
+                "user",
+                "assistant"
+              ],
+              "title": "Role",
+              "type": "string"
+            },
+            "structured_answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StructuredAnswerInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Text"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "title": "ConversationMessageInput",
+          "type": "object"
+        },
+        "DataUpdateInput": {
+          "additionalProperties": false,
+          "description": "An explicit value the calling system already knows.\n\n`set` stores a confirmed value with the highest evidence priority, `unset`\nremoves the current value, `not_applicable` satisfies a success information\nwithout giving it a value.",
+          "properties": {
+            "id": {
+              "description": "Success information id.",
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "operation": {
+              "default": "set",
+              "enum": [
+                "set",
+                "unset",
+                "not_applicable"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for set, forbidden otherwise. A string, number, boolean, or a list of those; never an object.",
+              "title": "Value"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "DataUpdateInput",
+          "type": "object"
+        },
+        "DimensionUpdateInput": {
+          "additionalProperties": false,
+          "description": "Client control over one dimension.",
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "title": "Id",
+              "type": "string"
+            },
+            "operation": {
+              "description": "set applies `status`; exclude removes the dimension from selection and from the objective's denominators; clear drops the override.",
+              "enum": [
+                "set",
+                "exclude",
+                "clear"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for operation=\"set\".",
+              "title": "Status"
+            }
+          },
+          "required": [
+            "id",
+            "operation"
+          ],
+          "title": "DimensionUpdateInput",
+          "type": "object"
+        },
+        "ObjectiveUpdateInput": {
+          "additionalProperties": false,
+          "description": "Client control over the objective itself.",
+          "properties": {
+            "operation": {
+              "enum": [
+                "set",
+                "clear"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for operation=\"set\".",
+              "title": "Status"
+            }
+          },
+          "required": [
+            "operation"
+          ],
+          "title": "ObjectiveUpdateInput",
+          "type": "object"
+        },
+        "StructuredAnswerInput": {
+          "additionalProperties": false,
+          "description": "Answer to a choice question. Mapped deterministically, no LLM call.",
+          "properties": {
+            "choice_ids": {
+              "description": "choice_id values taken from the candidate's `choices`, never invented.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Choice Ids",
+              "type": "array"
+            },
+            "free_text": {
+              "anyOf": [
+                {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Free complement, allowed only for a `semi_open` question.",
+              "title": "Free Text"
+            }
+          },
+          "required": [
+            "choice_ids"
+          ],
+          "title": "StructuredAnswerInput",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "client_updates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientUpdatesInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "context_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextUpdateInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "session_id": {
+          "description": "Session id returned by zelinqa_create_session.",
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version read before this mutation, for optimistic concurrency. Omit it and the last version seen for this session is used (read first if unknown). Pass it explicitly to control the check yourself.",
+          "title": "State Version"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "zelinqa_apply_eventsArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_apply_events",
+    "outputSchema": {
+      "$defs": {
+        "Candidate": {
+          "description": "A proposed question. ``rank`` 1 is the most relevant.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/CandidateChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Selection Mode"
+            },
+            "target_ids": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Target Ids",
+              "type": "array"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "question_id",
+            "text",
+            "type",
+            "choices",
+            "target_ids"
+          ],
+          "title": "Candidate",
+          "type": "object"
+        },
+        "CandidateChoice": {
+          "description": "One published choice of a proposed question.",
+          "properties": {
+            "choice_id": {
+              "title": "Choice Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "choice_id",
+            "label"
+          ],
+          "title": "CandidateChoice",
+          "type": "object"
+        },
+        "DimensionClientOverrideView": {
+          "description": "Dimension override currently applied by the client.",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Status"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "DimensionClientOverrideView",
+          "type": "object"
+        },
+        "DimensionProgress": {
+          "description": "Dimension progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "completion_role": {
+              "enum": [
+                "blocking",
+                "contributing",
+                "optional"
+              ],
+              "title": "Completion Role",
+              "type": "string"
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "order_position": {
+              "title": "Order Position",
+              "type": "integer"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "order_position",
+            "completion_role",
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "DimensionProgress",
+          "type": "object"
+        },
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "PendingDecisionView": {
+          "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
+          "properties": {
+            "candidates": {
+              "items": {
+                "$ref": "#/$defs/Candidate"
+              },
+              "title": "Candidates",
+              "type": "array"
+            },
+            "decision_id": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision_id",
+            "candidates"
+          ],
+          "title": "PendingDecisionView",
+          "type": "object"
+        },
+        "ProgressView": {
+          "description": "Objective and dimension progress of a session.",
+          "properties": {
+            "dimensions": {
+              "items": {
+                "$ref": "#/$defs/DimensionProgress"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "objective": {
+              "$ref": "#/$defs/ObjectiveProgress"
+            }
+          },
+          "required": [
+            "objective",
+            "dimensions"
+          ],
+          "title": "ProgressView",
+          "type": "object"
+        },
+        "PublicQuestionState": {
+          "description": "Everything the session knows about the questions already asked.",
+          "properties": {
+            "outcomes": {
+              "items": {
+                "$ref": "#/$defs/QuestionOutcomeRecord"
+              },
+              "title": "Outcomes",
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcomes"
+          ],
+          "title": "PublicQuestionState",
+          "type": "object"
+        },
+        "PublicTargetState": {
+          "description": "Public view of a target. ``coverage`` measures progress, never success.",
+          "properties": {
+            "coverage": {
+              "title": "Coverage",
+              "type": "number"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "data",
+                    "exploration"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Kind"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "tentative",
+                    "confirmed",
+                    "conflicted",
+                    "not_applicable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            },
+            "value": {
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "kind",
+            "coverage"
+          ],
+          "title": "PublicTargetState",
+          "type": "object"
+        },
+        "QuestionOutcomeRecord": {
+          "description": "Outcome of a question that was actually asked.",
+          "properties": {
+            "decision_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Id"
+            },
+            "message_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "outcome": {
+              "enum": [
+                "asked_answered",
+                "asked_no_answer",
+                "refused"
+              ],
+              "title": "Outcome",
+              "type": "string"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          "required": [
+            "question_id",
+            "decision_id",
+            "outcome",
+            "source"
+          ],
+          "title": "QuestionOutcomeRecord",
+          "type": "object"
+        },
+        "VersionInfo": {
+          "description": "Versions carried by every session response.",
+          "properties": {
+            "api_version": {
+              "title": "Api Version",
+              "type": "string"
+            },
+            "engine_version": {
+              "title": "Engine Version",
+              "type": "string"
+            },
+            "state_version": {
+              "title": "State Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state_version",
+            "engine_version",
+            "api_version"
+          ],
+          "title": "VersionInfo",
+          "type": "object"
+        }
+      },
+      "description": "Public session state, with `state_version` mirrored at the top level.",
+      "properties": {
+        "client_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Reference"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "max_turns": {
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "pending_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingDecisionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/ProgressView"
+        },
+        "question_state": {
+          "$ref": "#/$defs/PublicQuestionState"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copy of versions.state_version, sent on the next mutation.",
+          "title": "State Version"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Status"
+        },
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PublicTargetState"
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "versions": {
+          "$ref": "#/$defs/VersionInfo"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "client_reference",
+        "status",
+        "turn_count",
+        "max_turns",
+        "turns_remaining",
+        "question_state",
+        "targets",
+        "progress",
+        "pending_decision",
+        "degraded",
+        "versions"
+      ],
+      "title": "SessionStateOutput",
+      "type": "object"
+    },
+    "title": "Apply events"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Start a Zelinqa session for one conversation. Returns the session state with `state_version` 0 and `max_turns`, and no question yet: call zelinqa_next next. Optional `attributes`: visitor attribute values your system already knows; their linked questions are never asked. An unknown attribute or value is refused (`attribute_unknown`, `attribute_value_unknown`) and nothing is created.",
+    "inputSchema": {
+      "$defs": {
+        "InitialHistoryItemInput": {
+          "additionalProperties": false,
+          "description": "One message of a conversation that started outside Zelinqa.\n\nConsumed once in memory to build the initial state: never persisted, never\nreturned.",
+          "properties": {
+            "message_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "question_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Only if it maps to a known question.",
+              "title": "Question Id"
+            },
+            "role": {
+              "enum": [
+                "user",
+                "assistant"
+              ],
+              "title": "Role",
+              "type": "string"
+            },
+            "structured_answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StructuredAnswerInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Text"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "title": "InitialHistoryItemInput",
+          "type": "object"
+        },
+        "StructuredAnswerInput": {
+          "additionalProperties": false,
+          "description": "Answer to a choice question. Mapped deterministically, no LLM call.",
+          "properties": {
+            "choice_ids": {
+              "description": "choice_id values taken from the candidate's `choices`, never invented.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Choice Ids",
+              "type": "array"
+            },
+            "free_text": {
+              "anyOf": [
+                {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Free complement, allowed only for a `semi_open` question.",
+              "title": "Free Text"
+            }
+          },
+          "required": [
+            "choice_ids"
+          ],
+          "title": "StructuredAnswerInput",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "attributes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "maxLength": 500,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "description": "Visitor attribute values your system already knows, e.g. {\"Customer type\": \"Business\"}. Key: attribute ID or name. Value: a choice of its linked question (value or label), or a list when it accepts several. Never guess: zelinqa_describe lists them.",
+              "maxProperties": 10,
+              "minProperties": 1,
+              "propertyNames": {
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attributes"
+        },
+        "client_reference": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Your own opaque reference, returned as is for correlation.",
+          "title": "Client Reference"
+        },
+        "initial_history": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/InitialHistoryItemInput"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for a conversation that started outside Zelinqa: read once to build the initial state, never stored or returned.",
+          "title": "Initial History"
+        },
+        "max_turns": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the configured soft turn limit for this session.",
+          "title": "Max Turns"
+        }
+      },
+      "title": "zelinqa_create_sessionArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_create_session",
+    "outputSchema": {
+      "$defs": {
+        "Candidate": {
+          "description": "A proposed question. ``rank`` 1 is the most relevant.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/CandidateChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Selection Mode"
+            },
+            "target_ids": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Target Ids",
+              "type": "array"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "question_id",
+            "text",
+            "type",
+            "choices",
+            "target_ids"
+          ],
+          "title": "Candidate",
+          "type": "object"
+        },
+        "CandidateChoice": {
+          "description": "One published choice of a proposed question.",
+          "properties": {
+            "choice_id": {
+              "title": "Choice Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "choice_id",
+            "label"
+          ],
+          "title": "CandidateChoice",
+          "type": "object"
+        },
+        "DimensionClientOverrideView": {
+          "description": "Dimension override currently applied by the client.",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Status"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "DimensionClientOverrideView",
+          "type": "object"
+        },
+        "DimensionProgress": {
+          "description": "Dimension progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "completion_role": {
+              "enum": [
+                "blocking",
+                "contributing",
+                "optional"
+              ],
+              "title": "Completion Role",
+              "type": "string"
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "order_position": {
+              "title": "Order Position",
+              "type": "integer"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "order_position",
+            "completion_role",
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "DimensionProgress",
+          "type": "object"
+        },
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "PendingDecisionView": {
+          "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
+          "properties": {
+            "candidates": {
+              "items": {
+                "$ref": "#/$defs/Candidate"
+              },
+              "title": "Candidates",
+              "type": "array"
+            },
+            "decision_id": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision_id",
+            "candidates"
+          ],
+          "title": "PendingDecisionView",
+          "type": "object"
+        },
+        "ProgressView": {
+          "description": "Objective and dimension progress of a session.",
+          "properties": {
+            "dimensions": {
+              "items": {
+                "$ref": "#/$defs/DimensionProgress"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "objective": {
+              "$ref": "#/$defs/ObjectiveProgress"
+            }
+          },
+          "required": [
+            "objective",
+            "dimensions"
+          ],
+          "title": "ProgressView",
+          "type": "object"
+        },
+        "PublicQuestionState": {
+          "description": "Everything the session knows about the questions already asked.",
+          "properties": {
+            "outcomes": {
+              "items": {
+                "$ref": "#/$defs/QuestionOutcomeRecord"
+              },
+              "title": "Outcomes",
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcomes"
+          ],
+          "title": "PublicQuestionState",
+          "type": "object"
+        },
+        "PublicTargetState": {
+          "description": "Public view of a target. ``coverage`` measures progress, never success.",
+          "properties": {
+            "coverage": {
+              "title": "Coverage",
+              "type": "number"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "data",
+                    "exploration"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Kind"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "tentative",
+                    "confirmed",
+                    "conflicted",
+                    "not_applicable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            },
+            "value": {
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "kind",
+            "coverage"
+          ],
+          "title": "PublicTargetState",
+          "type": "object"
+        },
+        "QuestionOutcomeRecord": {
+          "description": "Outcome of a question that was actually asked.",
+          "properties": {
+            "decision_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Id"
+            },
+            "message_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "outcome": {
+              "enum": [
+                "asked_answered",
+                "asked_no_answer",
+                "refused"
+              ],
+              "title": "Outcome",
+              "type": "string"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          "required": [
+            "question_id",
+            "decision_id",
+            "outcome",
+            "source"
+          ],
+          "title": "QuestionOutcomeRecord",
+          "type": "object"
+        },
+        "VersionInfo": {
+          "description": "Versions carried by every session response.",
+          "properties": {
+            "api_version": {
+              "title": "Api Version",
+              "type": "string"
+            },
+            "engine_version": {
+              "title": "Engine Version",
+              "type": "string"
+            },
+            "state_version": {
+              "title": "State Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state_version",
+            "engine_version",
+            "api_version"
+          ],
+          "title": "VersionInfo",
+          "type": "object"
+        }
+      },
+      "description": "Public session state, with `state_version` mirrored at the top level.",
+      "properties": {
+        "client_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Reference"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "max_turns": {
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "pending_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingDecisionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/ProgressView"
+        },
+        "question_state": {
+          "$ref": "#/$defs/PublicQuestionState"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copy of versions.state_version, sent on the next mutation.",
+          "title": "State Version"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Status"
+        },
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PublicTargetState"
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "versions": {
+          "$ref": "#/$defs/VersionInfo"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "client_reference",
+        "status",
+        "turn_count",
+        "max_turns",
+        "turns_remaining",
+        "question_state",
+        "targets",
+        "progress",
+        "pending_decision",
+        "degraded",
+        "versions"
+      ],
+      "title": "SessionStateOutput",
+      "type": "object"
+    },
+    "title": "Create session"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read what this project lets you pass to Zelinqa: visitor attributes with their allowed values, dimension IDs and names, and information IDs and labels for zelinqa_adjust. Reads the published configuration, never the draft. Read-only. Needs an API key with the configuration:read scope.",
+    "inputSchema": {
+      "properties": {},
+      "title": "zelinqa_describeArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_describe",
+    "outputSchema": {
+      "$defs": {
+        "AttributeView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "multiple": {
+              "description": "True when a list of several values is accepted.",
+              "title": "Multiple",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "values": {
+              "description": "Allowed values for `attributes`.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "multiple"
+          ],
+          "title": "AttributeView",
+          "type": "object"
+        },
+        "DimensionView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "title": "DimensionView",
+          "type": "object"
+        },
+        "InformationView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "InformationView",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The published configuration, reduced to what an agent can pass to Zelinqa.",
+      "properties": {
+        "attributes": {
+          "description": "Visitor attributes, for `attributes` in zelinqa_start and zelinqa_adjust.",
+          "items": {
+            "$ref": "#/$defs/AttributeView"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
+        "configuration_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Published version these IDs belong to.",
+          "title": "Configuration Version"
+        },
+        "dimensions": {
+          "description": "Dimensions, for `dimensions`.",
+          "items": {
+            "$ref": "#/$defs/DimensionView"
+          },
+          "title": "Dimensions",
+          "type": "array"
+        },
+        "information": {
+          "description": "Information the project collects, for `data` in zelinqa_adjust.",
+          "items": {
+            "$ref": "#/$defs/InformationView"
+          },
+          "title": "Information",
+          "type": "array"
+        },
+        "project": {
+          "description": "Project name.",
+          "title": "Project",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "configuration_version",
+        "attributes",
+        "dimensions",
+        "information"
+      ],
+      "title": "ProjectDescription",
+      "type": "object"
+    },
+    "title": "Describe project"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read the public state of a session: status, turn counters, question outcomes, touched targets, progress, client overrides, and the pending decision with its candidates. Read-only: no turn consumed, no model call. Never returns prompts, embeddings or selection scores.",
+    "inputSchema": {
+      "properties": {
+        "session_id": {
+          "description": "Session id returned by zelinqa_create_session.",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "zelinqa_get_sessionArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_get_session",
+    "outputSchema": {
+      "$defs": {
+        "Candidate": {
+          "description": "A proposed question. ``rank`` 1 is the most relevant.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/CandidateChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Selection Mode"
+            },
+            "target_ids": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Target Ids",
+              "type": "array"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "question_id",
+            "text",
+            "type",
+            "choices",
+            "target_ids"
+          ],
+          "title": "Candidate",
+          "type": "object"
+        },
+        "CandidateChoice": {
+          "description": "One published choice of a proposed question.",
+          "properties": {
+            "choice_id": {
+              "title": "Choice Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "choice_id",
+            "label"
+          ],
+          "title": "CandidateChoice",
+          "type": "object"
+        },
+        "DimensionClientOverrideView": {
+          "description": "Dimension override currently applied by the client.",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Status"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "DimensionClientOverrideView",
+          "type": "object"
+        },
+        "DimensionProgress": {
+          "description": "Dimension progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "completion_role": {
+              "enum": [
+                "blocking",
+                "contributing",
+                "optional"
+              ],
+              "title": "Completion Role",
+              "type": "string"
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "order_position": {
+              "title": "Order Position",
+              "type": "integer"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "order_position",
+            "completion_role",
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "DimensionProgress",
+          "type": "object"
+        },
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "PendingDecisionView": {
+          "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
+          "properties": {
+            "candidates": {
+              "items": {
+                "$ref": "#/$defs/Candidate"
+              },
+              "title": "Candidates",
+              "type": "array"
+            },
+            "decision_id": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision_id",
+            "candidates"
+          ],
+          "title": "PendingDecisionView",
+          "type": "object"
+        },
+        "ProgressView": {
+          "description": "Objective and dimension progress of a session.",
+          "properties": {
+            "dimensions": {
+              "items": {
+                "$ref": "#/$defs/DimensionProgress"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "objective": {
+              "$ref": "#/$defs/ObjectiveProgress"
+            }
+          },
+          "required": [
+            "objective",
+            "dimensions"
+          ],
+          "title": "ProgressView",
+          "type": "object"
+        },
+        "PublicQuestionState": {
+          "description": "Everything the session knows about the questions already asked.",
+          "properties": {
+            "outcomes": {
+              "items": {
+                "$ref": "#/$defs/QuestionOutcomeRecord"
+              },
+              "title": "Outcomes",
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcomes"
+          ],
+          "title": "PublicQuestionState",
+          "type": "object"
+        },
+        "PublicTargetState": {
+          "description": "Public view of a target. ``coverage`` measures progress, never success.",
+          "properties": {
+            "coverage": {
+              "title": "Coverage",
+              "type": "number"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "data",
+                    "exploration"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Kind"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "tentative",
+                    "confirmed",
+                    "conflicted",
+                    "not_applicable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            },
+            "value": {
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "kind",
+            "coverage"
+          ],
+          "title": "PublicTargetState",
+          "type": "object"
+        },
+        "QuestionOutcomeRecord": {
+          "description": "Outcome of a question that was actually asked.",
+          "properties": {
+            "decision_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Id"
+            },
+            "message_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "outcome": {
+              "enum": [
+                "asked_answered",
+                "asked_no_answer",
+                "refused"
+              ],
+              "title": "Outcome",
+              "type": "string"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          "required": [
+            "question_id",
+            "decision_id",
+            "outcome",
+            "source"
+          ],
+          "title": "QuestionOutcomeRecord",
+          "type": "object"
+        },
+        "VersionInfo": {
+          "description": "Versions carried by every session response.",
+          "properties": {
+            "api_version": {
+              "title": "Api Version",
+              "type": "string"
+            },
+            "engine_version": {
+              "title": "Engine Version",
+              "type": "string"
+            },
+            "state_version": {
+              "title": "State Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state_version",
+            "engine_version",
+            "api_version"
+          ],
+          "title": "VersionInfo",
+          "type": "object"
+        }
+      },
+      "description": "Public session state, with `state_version` mirrored at the top level.",
+      "properties": {
+        "client_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Reference"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "max_turns": {
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "pending_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingDecisionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/ProgressView"
+        },
+        "question_state": {
+          "$ref": "#/$defs/PublicQuestionState"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copy of versions.state_version, sent on the next mutation.",
+          "title": "State Version"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Status"
+        },
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PublicTargetState"
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "versions": {
+          "$ref": "#/$defs/VersionInfo"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "client_reference",
+        "status",
+        "turn_count",
+        "max_turns",
+        "turns_remaining",
+        "question_state",
+        "targets",
+        "progress",
+        "pending_decision",
+        "degraded",
+        "versions"
+      ],
+      "title": "SessionStateOutput",
+      "type": "object"
+    },
+    "title": "Get session"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "The main turn call: apply the previous turn, update progress, and return the next best questions (`candidates`, rank 1 first). First turn: no `previous_turn`. Later turns: `previous_turn` with the question you asked and the person's reply, their exact words for an open question or `structured_answer.choice_ids` for a choice. `action: \"stop\"` means nothing is left to ask. Never invent words, ids or outcomes.",
+    "inputSchema": {
+      "$defs": {
+        "ClientUpdatesInput": {
+          "additionalProperties": false,
+          "description": "Explicit updates from the calling system. They win over inference.",
+          "properties": {
+            "attributes": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "maxLength": 500,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "description": "Visitor attribute values your system already knows, e.g. {\"Customer type\": \"Business\"}. Key: attribute ID or name. Value: a choice of its linked question (value or label), or a list when it accepts several. Never guess: zelinqa_describe lists them.",
+                  "maxProperties": 10,
+                  "minProperties": 1,
+                  "propertyNames": {
+                    "maxLength": 128,
+                    "minLength": 1
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Attributes"
+            },
+            "data": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/DataUpdateInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Data"
+            },
+            "dimensions": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/DimensionUpdateInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dimensions"
+            },
+            "objective": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveUpdateInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "title": "ClientUpdatesInput",
+          "type": "object"
+        },
+        "ContextUpdateInput": {
+          "additionalProperties": false,
+          "description": "Context that appeared since the last Zelinqa call.\n\nEither a compact summary (`mode=\"summary\"` with `text`) or the ordered delta\nof new messages (`mode=\"messages\"` with `messages`). Never resend history\nZelinqa has already processed.",
+          "properties": {
+            "messages": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/ConversationMessageInput"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when mode is messages. New messages only, in order.",
+              "title": "Messages"
+            },
+            "mode": {
+              "enum": [
+                "summary",
+                "messages"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "maxLength": 16000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when mode is summary.",
+              "title": "Text"
+            }
+          },
+          "required": [
+            "mode"
+          ],
+          "title": "ContextUpdateInput",
+          "type": "object"
+        },
+        "ConversationMessageInput": {
+          "additionalProperties": false,
+          "description": "One new message of a context delta, in conversational order.",
+          "properties": {
+            "message_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "question_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required when this message carries a structured_answer, otherwise the call is rejected with invalid_previous_turn.",
+              "title": "Question Id"
+            },
+            "role": {
+              "enum": [
+                "user",
+                "assistant"
+              ],
+              "title": "Role",
+              "type": "string"
+            },
+            "structured_answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StructuredAnswerInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "text": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Text"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "title": "ConversationMessageInput",
+          "type": "object"
+        },
+        "DataUpdateInput": {
+          "additionalProperties": false,
+          "description": "An explicit value the calling system already knows.\n\n`set` stores a confirmed value with the highest evidence priority, `unset`\nremoves the current value, `not_applicable` satisfies a success information\nwithout giving it a value.",
+          "properties": {
+            "id": {
+              "description": "Success information id.",
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "operation": {
+              "default": "set",
+              "enum": [
+                "set",
+                "unset",
+                "not_applicable"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for set, forbidden otherwise. A string, number, boolean, or a list of those; never an object.",
+              "title": "Value"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "DataUpdateInput",
+          "type": "object"
+        },
+        "DimensionSelectionInput": {
+          "additionalProperties": false,
+          "description": "Restrict or prefer some dimensions for this call only.",
+          "properties": {
+            "ids": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "title": "Ids",
+              "type": "array"
+            },
+            "mode": {
+              "description": "restrict strictly forbids questions outside these dimensions; prefer favours them but allows a fallback, reported as constraints_relaxed in warnings.",
+              "enum": [
+                "restrict",
+                "prefer"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "ids",
+            "mode"
+          ],
+          "title": "DimensionSelectionInput",
+          "type": "object"
+        },
+        "DimensionUpdateInput": {
+          "additionalProperties": false,
+          "description": "Client control over one dimension.",
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "title": "Id",
+              "type": "string"
+            },
+            "operation": {
+              "description": "set applies `status`; exclude removes the dimension from selection and from the objective's denominators; clear drops the override.",
+              "enum": [
+                "set",
+                "exclude",
+                "clear"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for operation=\"set\".",
+              "title": "Status"
+            }
+          },
+          "required": [
+            "id",
+            "operation"
+          ],
+          "title": "DimensionUpdateInput",
+          "type": "object"
+        },
+        "ObjectiveUpdateInput": {
+          "additionalProperties": false,
+          "description": "Client control over the objective itself.",
+          "properties": {
+            "operation": {
+              "enum": [
+                "set",
+                "clear"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for operation=\"set\".",
+              "title": "Status"
+            }
+          },
+          "required": [
+            "operation"
+          ],
+          "title": "ObjectiveUpdateInput",
+          "type": "object"
+        },
+        "PreviousTurnInput": {
+          "additionalProperties": false,
+          "description": "What the host actually asked and what the person actually answered.\n\nReformulating a question is supported. `decision_id`, `question_id` and\n`outcome` are optional helpers: when absent, Zelinqa resolves them. Never\ninvent them.",
+          "properties": {
+            "assistant_text": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The question or message the host really sent, reformulation included.",
+              "title": "Assistant Text"
+            },
+            "decision_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Optional. If zelinqa_apply_events replaced a decision whose question you had already asked, its decision_id is accepted once: the reply goes to that question if still a candidate, otherwise it is read as context.",
+              "title": "Decision Id"
+            },
+            "message_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "outcome": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "asked_answered",
+                    "asked_no_answer",
+                    "refused"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "asked_answered, asked_no_answer or refused. Omit it and Zelinqa infers it. asked_no_answer and refused need no text; for an open question, any other outcome needs the person's words.",
+              "title": "Outcome"
+            },
+            "question_id": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Question Id"
+            },
+            "structured_answer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/StructuredAnswerInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "user_text": {
+              "anyOf": [
+                {
+                  "maxLength": 8000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The person's verbatim answer. Required for an open question: client_updates or context cannot replace it. Otherwise optional when structured_answer or client_updates carry the information; the turn is then flagged in degraded_reasons.",
+              "title": "User Text"
+            }
+          },
+          "title": "PreviousTurnInput",
+          "type": "object"
+        },
+        "SelectionInput": {
+          "additionalProperties": false,
+          "description": "Constraints valid for this call only, applied before the ranking.",
+          "properties": {
+            "allowed_question_types": {
+              "anyOf": [
+                {
+                  "items": {
+                    "enum": [
+                      "open",
+                      "single_choice",
+                      "multiple_choice",
+                      "semi_open"
+                    ],
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Allowed Question Types"
+            },
+            "candidate_count": {
+              "anyOf": [
+                {
+                  "maximum": 10,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Overrides the configured number.",
+              "title": "Candidate Count"
+            },
+            "dimensions": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionSelectionInput"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "excluded_question_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 500,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Excluded Question Ids"
+            },
+            "required_target_ids": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "minItems": 1,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Only accept questions covering at least one of these targets.",
+              "title": "Required Target Ids"
+            }
+          },
+          "title": "SelectionInput",
+          "type": "object"
+        },
+        "StructuredAnswerInput": {
+          "additionalProperties": false,
+          "description": "Answer to a choice question. Mapped deterministically, no LLM call.",
+          "properties": {
+            "choice_ids": {
+              "description": "choice_id values taken from the candidate's `choices`, never invented.",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "minItems": 1,
+              "title": "Choice Ids",
+              "type": "array"
+            },
+            "free_text": {
+              "anyOf": [
+                {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Free complement, allowed only for a `semi_open` question.",
+              "title": "Free Text"
+            }
+          },
+          "required": [
+            "choice_ids"
+          ],
+          "title": "StructuredAnswerInput",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "client_updates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClientUpdatesInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "context_update": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextUpdateInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "previous_turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PreviousTurnInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The turn that just happened: the question you asked and the person's reply. Omit it on the first turn."
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelectionInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Constraints for this call only, for example to force closed questions or to stay inside a dimension."
+        },
+        "session_id": {
+          "description": "Session id returned by zelinqa_create_session.",
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Version read before this mutation, for optimistic concurrency. Omit it and the last version seen for this session is used (read first if unknown). Pass it explicitly to control the check yourself.",
+          "title": "State Version"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "zelinqa_nextArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_next",
+    "outputSchema": {
+      "$defs": {
+        "Candidate": {
+          "description": "A proposed question. ``rank`` 1 is the most relevant.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/CandidateChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Selection Mode"
+            },
+            "target_ids": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Target Ids",
+              "type": "array"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "question_id",
+            "text",
+            "type",
+            "choices",
+            "target_ids"
+          ],
+          "title": "Candidate",
+          "type": "object"
+        },
+        "CandidateChoice": {
+          "description": "One published choice of a proposed question.",
+          "properties": {
+            "choice_id": {
+              "title": "Choice Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "choice_id",
+            "label"
+          ],
+          "title": "CandidateChoice",
+          "type": "object"
+        },
+        "DimensionClientOverrideView": {
+          "description": "Dimension override currently applied by the client.",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Status"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "DimensionClientOverrideView",
+          "type": "object"
+        },
+        "DimensionProgress": {
+          "description": "Dimension progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "completion_role": {
+              "enum": [
+                "blocking",
+                "contributing",
+                "optional"
+              ],
+              "title": "Completion Role",
+              "type": "string"
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "order_position": {
+              "title": "Order Position",
+              "type": "integer"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "order_position",
+            "completion_role",
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "DimensionProgress",
+          "type": "object"
+        },
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "ProgressView": {
+          "description": "Objective and dimension progress of a session.",
+          "properties": {
+            "dimensions": {
+              "items": {
+                "$ref": "#/$defs/DimensionProgress"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "objective": {
+              "$ref": "#/$defs/ObjectiveProgress"
+            }
+          },
+          "required": [
+            "objective",
+            "dimensions"
+          ],
+          "title": "ProgressView",
+          "type": "object"
+        },
+        "VersionInfo": {
+          "description": "Versions carried by every session response.",
+          "properties": {
+            "api_version": {
+              "title": "Api Version",
+              "type": "string"
+            },
+            "engine_version": {
+              "title": "Engine Version",
+              "type": "string"
+            },
+            "state_version": {
+              "title": "State Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state_version",
+            "engine_version",
+            "api_version"
+          ],
+          "title": "VersionInfo",
+          "type": "object"
+        }
+      },
+      "description": "Next best questions, with `state_version` mirrored at the top level.",
+      "properties": {
+        "action": {
+          "enum": [
+            "ask",
+            "stop"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "candidates": {
+          "items": {
+            "$ref": "#/$defs/Candidate"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "decision_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Decision Id"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ProgressView"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copy of versions.state_version, sent on the next mutation.",
+          "title": "State Version"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "versions": {
+          "$ref": "#/$defs/VersionInfo"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "decision_id",
+        "action",
+        "stop_reason",
+        "candidates",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "warnings",
+        "degraded",
+        "degraded_reasons",
+        "versions"
+      ],
+      "title": "NextOutput",
+      "type": "object"
+    },
+    "title": "Next questions"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Pick an existing session back up and re-learn its `state_version`: after a restart, for a session this process did not create, or whenever the version is uncertain. Read-only. `pending_decision` holds the candidates last proposed, so the conversation resumes without any token.",
+    "inputSchema": {
+      "properties": {
+        "session_id": {
+          "description": "Session id returned by zelinqa_create_session.",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "title": "zelinqa_resume_sessionArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_resume_session",
+    "outputSchema": {
+      "$defs": {
+        "Candidate": {
+          "description": "A proposed question. ``rank`` 1 is the most relevant.",
+          "properties": {
+            "choices": {
+              "items": {
+                "$ref": "#/$defs/CandidateChoice"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "rank": {
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Selection Mode"
+            },
+            "target_ids": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Target Ids",
+              "type": "array"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "question_id",
+            "text",
+            "type",
+            "choices",
+            "target_ids"
+          ],
+          "title": "Candidate",
+          "type": "object"
+        },
+        "CandidateChoice": {
+          "description": "One published choice of a proposed question.",
+          "properties": {
+            "choice_id": {
+              "title": "Choice Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "choice_id",
+            "label"
+          ],
+          "title": "CandidateChoice",
+          "type": "object"
+        },
+        "DimensionClientOverrideView": {
+          "description": "Dimension override currently applied by the client.",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "achieved",
+                    "not_achieved",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Status"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "DimensionClientOverrideView",
+          "type": "object"
+        },
+        "DimensionProgress": {
+          "description": "Dimension progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DimensionClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "completion_role": {
+              "enum": [
+                "blocking",
+                "contributing",
+                "optional"
+              ],
+              "title": "Completion Role",
+              "type": "string"
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked",
+                    "excluded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "order_position": {
+              "title": "Order Position",
+              "type": "integer"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "order_position",
+            "completion_role",
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "DimensionProgress",
+          "type": "object"
+        },
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "PendingDecisionView": {
+          "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
+          "properties": {
+            "candidates": {
+              "items": {
+                "$ref": "#/$defs/Candidate"
+              },
+              "title": "Candidates",
+              "type": "array"
+            },
+            "decision_id": {
+              "title": "Decision Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "decision_id",
+            "candidates"
+          ],
+          "title": "PendingDecisionView",
+          "type": "object"
+        },
+        "ProgressView": {
+          "description": "Objective and dimension progress of a session.",
+          "properties": {
+            "dimensions": {
+              "items": {
+                "$ref": "#/$defs/DimensionProgress"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "objective": {
+              "$ref": "#/$defs/ObjectiveProgress"
+            }
+          },
+          "required": [
+            "objective",
+            "dimensions"
+          ],
+          "title": "ProgressView",
+          "type": "object"
+        },
+        "PublicQuestionState": {
+          "description": "Everything the session knows about the questions already asked.",
+          "properties": {
+            "outcomes": {
+              "items": {
+                "$ref": "#/$defs/QuestionOutcomeRecord"
+              },
+              "title": "Outcomes",
+              "type": "array"
+            }
+          },
+          "required": [
+            "outcomes"
+          ],
+          "title": "PublicQuestionState",
+          "type": "object"
+        },
+        "PublicTargetState": {
+          "description": "Public view of a target. ``coverage`` measures progress, never success.",
+          "properties": {
+            "coverage": {
+              "title": "Coverage",
+              "type": "number"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "data",
+                    "exploration"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Kind"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "tentative",
+                    "confirmed",
+                    "conflicted",
+                    "not_applicable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status"
+            },
+            "value": {
+              "default": null,
+              "title": "Value"
+            }
+          },
+          "required": [
+            "kind",
+            "coverage"
+          ],
+          "title": "PublicTargetState",
+          "type": "object"
+        },
+        "QuestionOutcomeRecord": {
+          "description": "Outcome of a question that was actually asked.",
+          "properties": {
+            "decision_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decision Id"
+            },
+            "message_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Message Id"
+            },
+            "occurred_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Occurred At"
+            },
+            "outcome": {
+              "enum": [
+                "asked_answered",
+                "asked_no_answer",
+                "refused"
+              ],
+              "title": "Outcome",
+              "type": "string"
+            },
+            "question_id": {
+              "title": "Question Id",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          "required": [
+            "question_id",
+            "decision_id",
+            "outcome",
+            "source"
+          ],
+          "title": "QuestionOutcomeRecord",
+          "type": "object"
+        },
+        "VersionInfo": {
+          "description": "Versions carried by every session response.",
+          "properties": {
+            "api_version": {
+              "title": "Api Version",
+              "type": "string"
+            },
+            "engine_version": {
+              "title": "Engine Version",
+              "type": "string"
+            },
+            "state_version": {
+              "title": "State Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "state_version",
+            "engine_version",
+            "api_version"
+          ],
+          "title": "VersionInfo",
+          "type": "object"
+        }
+      },
+      "description": "Public session state, with `state_version` mirrored at the top level.",
+      "properties": {
+        "client_reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Reference"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "max_turns": {
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "pending_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingDecisionView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "progress": {
+          "$ref": "#/$defs/ProgressView"
+        },
+        "question_state": {
+          "$ref": "#/$defs/PublicQuestionState"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "state_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copy of versions.state_version, sent on the next mutation.",
+          "title": "State Version"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Status"
+        },
+        "targets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PublicTargetState"
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "versions": {
+          "$ref": "#/$defs/VersionInfo"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "client_reference",
+        "status",
+        "turn_count",
+        "max_turns",
+        "turns_remaining",
+        "question_state",
+        "targets",
+        "progress",
+        "pending_decision",
+        "degraded",
+        "versions"
+      ],
+      "title": "SessionStateOutput",
+      "type": "object"
+    },
+    "title": "Resume session"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Record what the conversation really produced: `result` success, partial or failure, and optionally your own outcome `label` (\"purchase\", \"appointment\"). Does not change the session state or any scoring. `metadata` holds short correlation facts only (an id, an amount, a flag), never messages, answers or transcripts.",
+    "inputSchema": {
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Your own business outcome name.",
+          "title": "Label"
+        },
+        "metadata": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Short correlation facts only: string, number, boolean or null values. No conversation content.",
+          "title": "Metadata"
+        },
+        "result": {
+          "description": "success, partial or failure.",
+          "enum": [
+            "success",
+            "partial",
+            "failure"
+          ],
+          "title": "Result",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "Session id returned by zelinqa_create_session.",
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id",
+        "result"
+      ],
+      "title": "zelinqa_submit_feedbackArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_submit_feedback",
+    "outputSchema": {
+      "description": "Acknowledgement of a recorded conversation outcome.",
+      "properties": {
+        "feedback_id": {
+          "title": "Feedback Id",
+          "type": "string"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "request_id": {
+          "title": "Request Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "request_id",
+        "session_id",
+        "feedback_id",
+        "recorded_at"
+      ],
+      "title": "FeedbackResponse",
+      "type": "object"
+    },
+    "title": "Submit feedback"
+  }
+]

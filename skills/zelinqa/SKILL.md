@@ -16,8 +16,9 @@ first; it is the reference.
 3. Repeat until the reply says to stop or the objective is achieved, then
    `zelinqa_feedback` with the real result.
 
-`zelinqa_add_context`, `zelinqa_adjust` and `zelinqa_status` help along the way
-and consume no turn. The first two can replace the pending question: always ask
-the question returned by the last call. Never invent an answer, an outcome, a
+`zelinqa_adjust` (known data, visitor attributes, or a `summary` of something
+said outside a question), `zelinqa_describe` (the IDs the project accepts) and
+`zelinqa_status` help along the way and consume no turn. `zelinqa_adjust` can
+replace the pending question: always ask the question returned by the last call. Never invent an answer, an outcome, a
 value or an ID; keep warnings visible; never ask the person for a session ID or
 an API key.

@@ -22,29 +22,32 @@ and how the test suites are run.
 ## Applying known data with `zelinqa_adjust`
 
 When a CRM already knows an answer, use `zelinqa_adjust` instead of asking again.
-It accepts:
+It accepts, alone or together in one call:
 
+- `summary`: something useful said outside a question, analysed by the engine;
 - `dimensions: [{"id": "configured_dimension_id", "status": "excluded"}]` with the
   statuses `achieved`, `not_achieved` and `excluded`;
 - `data: [{"id": "configured_information_id", "value": 2500}]`, or the operations
   `unset` and `not_applicable` without a value;
 - `objective: "not_achieved"`;
 - `attributes: {"Customer type": "Business"}`: visitor attribute values, by
-  attribute ID or name, each one choice of its sorting question (its value or
+  attribute ID or name, each one choice of its linked question (its value or
   its label), or a list of choices when that question accepts several answers.
-  The sorting question is then never asked.
+  The linked question is then never asked, and only the questions filed under
+  that value, or asked to everyone, can come up.
 
 `zelinqa_start` accepts the same `attributes` when the conversation starts.
 `attribute_unknown` and `attribute_value_unknown` mean the attribute or the
 choice is not configured in the project: fix the call, nothing was applied.
 
-These are configured business IDs, not session or decision IDs. Use only verified
-information. `adjust` does not consume a turn and returns the usual business view.
+These are configured business IDs, not session or decision IDs.
+`zelinqa_describe` lists them from the published configuration; it needs an API
+key with the `configuration:read` scope. Use only verified information. `adjust` does not consume a turn and returns the usual business view.
 After a conflict, call `zelinqa_status` and reconcile before retrying.
 
 ## When the pending question changes
 
-`zelinqa_adjust` and `zelinqa_add_context` update the conversation state, then
+`zelinqa_adjust` updates the conversation state, then
 the API recomputes the pending question on that state, without a model call:
 
 - if the same questions remain the best ones, the returned view is unchanged;
@@ -55,15 +58,17 @@ the API recomputes the pending question on that state, without a model call:
 
 Always ask the question returned by the last call. Prefer applying known data
 before asking. If the person already answered a question that was then
-replaced, send that answer with `zelinqa_add_context`, not with
+replaced, send that answer as `summary` in `zelinqa_adjust`, not with
 `zelinqa_next_question`: the reply tool always attaches the answer to the
 question currently pending.
 
 ## What results contain
 
 Results include question text, ranks, choice labels, objective progress and
-counters. Next-decision results also include warnings, the stop reason and
-degraded-mode reasons. The full target and ID maps are deliberately absent.
+counters, always under the same keys. Next-decision results fill `action`, the
+stop reason, warnings and degraded-mode reasons; reads and updates fill
+`status` and leave the others null or empty. Every tool publishes this shape
+as its output schema. The full target and ID maps are deliberately absent.
 
 At `max_turns`, the result has `action: "stop"` and
 `stop_reason: "max_turns_reached"`, and later calls return the same stop.
@@ -78,7 +83,9 @@ Reaching the turn limit is **not** proof of objective completion.
 - The SDK reuses one idempotency key across retries of a single HTTP mutation.
   Repeating a tool call manually is a new operation, not an automatic replay.
 - On a conflict or interrupted request, call `zelinqa_status` and reconcile with
-  the pending question before answering again. Errors are not hidden.
+  the pending question before answering again. Errors are not hidden. A request
+  the API refused as invalid (HTTP 400 or 422, for example `attribute_unknown`)
+  applied nothing: correct it and call again, no `zelinqa_status` needed.
 - Names are process-local. For restart persistence the host must retain the API
   session ID and inject `ZELINQA_SESSION_ID` and `ZELINQA_CONVERSATION` outside
   the model.
@@ -94,9 +101,10 @@ untrusted users, and never paste keys into a chat, repository or report.
 
 `zelinqa-mcp --advanced` exposes the six low-level tools instead of the business
 tools: `zelinqa_create_session`, `zelinqa_resume_session`, `zelinqa_next`,
-`zelinqa_apply_events`, `zelinqa_get_session` and `zelinqa_submit_feedback`.
-This mode intentionally exposes API identifiers and full state. Configuration
-management is not an MCP tool: use the SDK's separate configuration client and
+`zelinqa_apply_events`, `zelinqa_get_session` and `zelinqa_submit_feedback`,
+plus `zelinqa_describe`. This mode intentionally exposes API identifiers and full
+state. `zelinqa_describe` only reads the published configuration; changing the
+configuration is not an MCP tool: use the SDK's separate configuration client and
 scopes.
 
 `zelinqa_apply_events` can return a new `pending_decision`, with a new

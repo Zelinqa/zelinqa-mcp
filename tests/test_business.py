@@ -48,6 +48,7 @@ async def test_default_tools_do_not_expose_ids_and_loop_has_no_extra_reads():
             "zelinqa_status",
             "zelinqa_feedback",
             "zelinqa_forget",
+            "zelinqa_describe",
         }
         schemas = json.dumps([t.input_schema for t in tools.tools])
         for forbidden in ["session_id", "decision_id", "state_version", "question_id", "choice_id"]:
@@ -228,9 +229,11 @@ async def test_adjust_rejects_missing_or_ambiguous_updates_before_api_call():
             {"data": [{"id": "budget", "operation": "set"}]},
             {"data": [{"id": "", "value": 5}]},
         ]:
-            assert "validation error" in error_text(
+            message = error_text(
                 await client.call_tool("zelinqa_adjust", {"conversation": "demo", **arguments})
             )
+            assert "invalid_request" in message
+            assert "data.0" in message
     assert not fake.calls_to("apply_events")
 
 
@@ -689,3 +692,216 @@ async def test_unknown_attribute_value_is_explained_to_the_host():
 
     assert "attribute_value_unknown" in message
     assert "use one of its choices" in message
+
+
+def updated_state():
+    state = pending_state()
+    state["versions"]["state_version"] += 1
+    return state
+
+
+PYDANTIC_NOISE = ("validation error for", "errors.pydantic.dev", "Arguments", "pydantic")
+
+
+async def test_adjust_summary_reports_context_without_a_turn():
+    fake = fixture_client().queue("apply_events", updated_state())
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        result = structured(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "summary": "The budget is 2,500 euros."},
+            )
+        )
+
+    sent = fake.calls_to("apply_events")[0].kwargs
+    assert sent["context_update"] == {"mode": "summary", "text": "The budget is 2,500 euros."}
+    assert sent["client_updates"] is None
+    assert result["turn_count"] == DECISION_NORMALE["turn_count"]
+
+
+async def test_adjust_sends_summary_and_known_data_in_one_update():
+    fake = fixture_client().queue("apply_events", updated_state())
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        structured(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {
+                    "conversation": "demo",
+                    "summary": "Asked about delivery times.",
+                    "attributes": {"Customer type": "Business"},
+                },
+            )
+        )
+
+    calls = fake.calls_to("apply_events")
+    assert len(calls) == 1
+    assert calls[0].kwargs["context_update"] == {
+        "mode": "summary",
+        "text": "Asked about delivery times.",
+    }
+    assert calls[0].kwargs["client_updates"] == {"attributes": {"Customer type": "Business"}}
+
+
+async def test_deprecated_add_context_sends_the_same_request_as_adjust_summary():
+    fake = fixture_client().queue("apply_events", updated_state())
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "a"}))
+        structured(await client.call_tool("zelinqa_start", {"conversation": "b"}))
+        structured(
+            await client.call_tool("zelinqa_add_context", {"conversation": "a", "summary": "Hi."})
+        )
+        structured(
+            await client.call_tool("zelinqa_adjust", {"conversation": "b", "summary": "Hi."})
+        )
+
+    deprecated, current = (call.kwargs for call in fake.calls_to("apply_events"))
+    assert {k: v for k, v in deprecated.items() if k != "state_version"} == {
+        k: v for k, v in current.items() if k != "state_version"
+    }
+
+
+async def test_adjust_without_anything_to_apply_is_refused_before_the_api():
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        message = error_text(await client.call_tool("zelinqa_adjust", {"conversation": "demo"}))
+
+    assert "invalid_request: provide summary, dimensions, data, objective or attributes" in message
+    assert not fake.calls_to("apply_events")
+
+
+async def test_the_view_has_the_same_keys_after_a_reply_an_update_and_a_read():
+    fake = (
+        fixture_client()
+        .queue("apply_events", updated_state())
+        .queue("get_session", updated_state())
+    )
+    async with Client(build_server(lambda: fake)) as client:
+        after_reply = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        after_update = structured(
+            await client.call_tool("zelinqa_adjust", {"conversation": "demo", "summary": "Hi."})
+        )
+        after_read = structured(await client.call_tool("zelinqa_status", {"conversation": "demo"}))
+
+    keys = {
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons",
+    }
+    assert set(after_reply) == set(after_update) == set(after_read) == keys
+    assert after_reply["action"] == "ask"
+    assert after_reply["status"] is None
+    assert after_update["action"] is None
+    assert after_update["status"] == "active"
+    assert after_update["warnings"] == []
+    assert after_update["degraded_reasons"] == []
+
+
+async def test_a_refused_update_does_not_block_the_conversation():
+    from zelinqa.errors import ZelinqaAttributeUnknownError
+
+    refusal = ZelinqaAttributeUnknownError(
+        "Unknown attribute.", status_code=422, code="attribute_unknown", request_id="req_422"
+    )
+    fake = fixture_client().queue("apply_events", refusal, updated_state())
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        message = error_text(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "attributes": {"Partner type": "Gold"}},
+            )
+        )
+        assert "attribute_unknown" in message
+        # Nothing was applied: the next call goes through without zelinqa_status.
+        structured(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "attributes": {"Customer type": "Business"}},
+            )
+        )
+
+    assert len(fake.calls_to("apply_events")) == 2
+    assert not fake.calls_to("get_session")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ZelinqaStateVersionConflictError(
+            "session has changed", status_code=409, code="state_version_conflict"
+        ),
+        ZelinqaConnectionError("timed out"),
+    ],
+)
+async def test_an_uncertain_outcome_still_requires_a_refresh(failure):
+    from zelinqa.errors import ZelinqaServerError
+
+    failures = [failure, ZelinqaServerError("boom", status_code=500, code="internal_error")]
+    for error in failures:
+        fake = fixture_client().queue("apply_events", error, updated_state())
+        async with Client(build_server(lambda fake=fake: fake)) as client:
+            structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+            error_text(
+                await client.call_tool("zelinqa_adjust", {"conversation": "demo", "summary": "Hi."})
+            )
+            message = error_text(
+                await client.call_tool("zelinqa_adjust", {"conversation": "demo", "summary": "Hi."})
+            )
+        assert "refresh_required" in message
+        assert len(fake.calls_to("apply_events")) == 1
+
+
+async def test_free_text_is_bounded_like_the_sdk():
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        schema = tools["zelinqa_next_question"].input_schema["properties"]["free_text"]
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        message = error_text(
+            await client.call_tool(
+                "zelinqa_next_question",
+                {"conversation": "demo", "choice_labels": ["Yes"], "free_text": "x" * 4001},
+            )
+        )
+
+    assert schema["anyOf"][0]["maxLength"] == 4000
+    assert "invalid_request" in message
+    assert "free_text" in message
+    assert len(fake.calls_to("next")) == 1, "only the first question was requested"
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "expected"),
+    [
+        (
+            "zelinqa_next_question",
+            {"conversation": "demo", "candidate_rank": 99},
+            "candidate_rank: Input should be less than or equal to 10",
+        ),
+        ("zelinqa_start", {}, "conversation: Field required"),
+        (
+            "zelinqa_start",
+            {"conversation": "demo", "attributes": {"Interests": []}},
+            "attributes.Interests: List should have at least 1 item",
+        ),
+    ],
+)
+async def test_argument_errors_read_like_every_other_tool_error(tool, arguments, expected):
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        message = error_text(await client.call_tool(tool, arguments))
+
+    assert message.startswith(f"Error executing tool {tool}: invalid_request: ")
+    assert expected in message
+    for noise in PYDANTIC_NOISE:
+        assert noise not in message

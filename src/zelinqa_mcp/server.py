@@ -13,16 +13,25 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
-from typing import Annotated, Any, Protocol
+from typing import Annotated, Any, Protocol, TypeVar
 
 import anyio
-from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
-from pydantic import Field, ValidationError
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.types import CallToolResult, InputRequiredResult, ToolAnnotations
+from pydantic import BaseModel, Field, ValidationError
 from zelinqa.errors import ZelinqaAPIError, ZelinqaConnectionError
+from zelinqa.models import FeedbackResponse, NextResponse, SessionStateResponse
 
 from . import __version__
-from ._errors import AUTH_MESSAGE, tool_error_for
+from ._describe import (
+    DESCRIBE_DESCRIPTION,
+    ConfigurationAccess,
+    ConfigurationFactory,
+    ConfigurationReader,
+    ProjectDescription,
+)
+from ._errors import AUTH_MESSAGE, MissingAPIKeyError, tool_error_for
 from ._inputs import (
     ClientUpdatesInput,
     ContextUpdateInput,
@@ -37,6 +46,8 @@ from ._payloads import state_version_of, to_payload, with_state_version
 
 SERVER_NAME = "zelinqa"
 
+OutputT = TypeVar("OutputT", bound=BaseModel)
+
 SERVER_INSTRUCTIONS = """\
 Zelinqa qualifies a conversation: you ask the questions, Zelinqa \
 decides which question is worth asking next.
@@ -46,7 +57,7 @@ Turn loop:
 existing one back up).
 2. zelinqa_next with no previous_turn for the first turn. Ask the candidate of rank 1 \
 in your own words.
-3. zelinqa_next again with previous_turn = what you asked and what the user answered.
+3. zelinqa_next again with previous_turn = what you asked and what the person answered.
 4. Repeat. Before `max_turns`, you decide when to stop: Zelinqa keeps proposing \
 and reports objective_achieved in `warnings`. `action: "stop"` ends the \
 conversation: `stop_reason` is max_turns_reached (the session reached \
@@ -54,102 +65,118 @@ conversation: `stop_reason` is max_turns_reached (the session reached \
 question is left at all).
 5. zelinqa_submit_feedback once the conversation produced its real outcome.
 
-Use zelinqa_apply_events to feed context or known data without consuming a turn. \
-It can replace the pending decision: ask the question it returns."""
-
-_CREATE_SESSION_DESCRIPTION = """\
-Start a Zelinqa session for one conversation.
-
-Returns the initial session state, including `state_version` (0) and \
-`max_turns`. No question yet: call zelinqa_next next.
-
-`initial_history` is only for a conversation that started outside Zelinqa; it is \
-consumed once to build the initial state and is never stored or returned.
-
-`attributes` gives visitor attribute values your system already knows (for \
-example the customer type from a CRM): the matching sorting question is never \
-asked. An unknown attribute or value is refused with `attribute_unknown` or \
-`attribute_value_unknown` and nothing is created."""
-
-_RESUME_SESSION_DESCRIPTION = """\
-Pick an existing Zelinqa session back up and re-learn its `state_version`.
-
-Call this when you did not create the session in this process, after a crash, or \
-whenever you are unsure of the current `state_version`. The response carries \
-`pending_decision` with the exact candidates that were last proposed, so you can \
-resume the conversation without any resume token."""
-
-_NEXT_DESCRIPTION = """\
-Understand the previous turn and get the next best questions. The main runtime \
-call: it applies what happened, recomputes progress, then ranks the eligible \
-questions.
-
-First turn of a new session: call it with no `previous_turn`.
-
-Every later turn: pass `previous_turn` describing the turn that just happened —
-  previous_turn = {"assistant_text": <the question you actually asked>, \
-"user_text": <the user's reply>}
-Reformulating the published wording is fine; Zelinqa reattaches your text to its \
-question. `decision_id`, `question_id` and `outcome` are optional helpers, not \
-identifiers to invent. If zelinqa_apply_events replaced the decision after you \
-asked its question, a `previous_turn` with the replaced `decision_id` is still \
-accepted once: the reply goes to that question if it is still a candidate, \
-otherwise it is read as context, without recording an outcome or consuming a turn. For a choice question, send \
-`structured_answer: {"choice_ids": [...]}` with ids copied from the candidate's \
-`choices`: choices alone need no model call when the question is unambiguous and \
-no other text needs analysis. For an open question, `user_text` must contain the \
-person's actual words; `client_updates` or context cannot replace it. An outcome \
-alone is rejected except `asked_no_answer` or `refused`, which need no text for \
-any type. Semi-open choices may include `free_text`. Supplied text is analyzed \
-by the engine; do not invent words to satisfy the open-answer requirement.
+Answering:
+- Reformulating the published wording is fine: Zelinqa reattaches your text to \
+its question.
+- Open question: `previous_turn.user_text` holds the person's actual words. \
+Context or `client_updates` cannot replace them, and an outcome alone is \
+refused except asked_no_answer or refused.
+- Choice question: `structured_answer.choice_ids` copied from the candidate's \
+`choices`. Choices alone need no model call when the question is unambiguous \
+and no other text needs analysis. Semi-open choices may add `free_text`.
+- Text you send is analysed by the engine: never invent words, ids or outcomes.
 
 Reading the response:
 - `candidates` are ordered, rank 1 first; ask the one you judge best, usually \
-rank 1. `text` is the published wording, `type` is open / single_choice / \
-multiple_choice / semi_open, `choices` is empty for an open question.
-- `warnings` may contain `objective_achieved` (success conditions met). Zelinqa \
-still proposes a question: before `max_turns`, deciding whether to stop asking is \
-YOUR call, not Zelinqa's.
-- `action: "stop"` has no candidates. `stop_reason: "max_turns_reached"` means the \
-session reached `max_turns`: your previous turn was recorded, the session is \
-stopped and every later call returns the same stop. \
-`stop_reason: "no_question_available"` means no question is left. Either way, \
-there is nothing more to ask.
-- `state_version` is the version to send on the next mutation. It is tracked for \
-you, so you may omit `state_version`.
+rank 1. `choices` is empty for an open question.
+- `warnings` may contain objective_achieved: before `max_turns`, deciding to \
+stop asking is your call, not Zelinqa's.
+- `state_version` is tracked for you; you may omit it.
 
-Send `selection` only when you need to constrain this one call, for instance to \
-force closed questions or to stay inside a dimension."""
+Use zelinqa_apply_events to feed context or known data without consuming a turn. \
+It can replace the pending decision: ask the question it returns. If you had \
+already asked the replaced question, send its reply with the replaced \
+`decision_id`: it is accepted once. zelinqa_describe lists the attributes, \
+dimensions and information IDs this project accepts."""
+
+_CREATE_SESSION_DESCRIPTION = """\
+Start a Zelinqa session for one conversation. Returns the session state with \
+`state_version` 0 and `max_turns`, and no question yet: call zelinqa_next next. \
+Optional `attributes`: visitor attribute values your system already knows; \
+their linked questions are never asked. An unknown attribute or value is \
+refused (`attribute_unknown`, `attribute_value_unknown`) and nothing is created."""
+
+_RESUME_SESSION_DESCRIPTION = """\
+Pick an existing session back up and re-learn its `state_version`: after a \
+restart, for a session this process did not create, or whenever the version \
+is uncertain. Read-only. `pending_decision` holds the candidates last \
+proposed, so the conversation resumes without any token."""
+
+_NEXT_DESCRIPTION = """\
+The main turn call: apply the previous turn, update progress, and return the \
+next best questions (`candidates`, rank 1 first). First turn: no \
+`previous_turn`. Later turns: `previous_turn` with the question you asked and \
+the person's reply, their exact words for an open question or \
+`structured_answer.choice_ids` for a choice. `action: "stop"` means nothing is \
+left to ask. Never invent words, ids or outcomes."""
 
 _APPLY_EVENTS_DESCRIPTION = """\
-Apply context or known data to the session without consuming a turn.
-
-Same reducer as zelinqa_next. The pending decision is then recomputed on the \
-updated state, with the `selection` constraints of the zelinqa_next call that \
-proposed it. Same candidates: same `decision_id`. Otherwise `pending_decision` \
-carries a new decision, for instance when `client_updates.data` supplied the \
-information its question asked for: ask that one. Use it to catch up on messages \
-that did not go through Zelinqa (`context_update`), to inject a value your own system \
-already knows so the question is not asked (`client_updates.data`), to correct a \
-value, or to exclude a dimension. At least one of `context_update` or \
-`client_updates` is required."""
+Apply context or known data without consuming a turn: messages that did not go \
+through Zelinqa (`context_update`), or values your system already knows \
+(`client_updates`: data, visitor attributes, dimension or objective \
+overrides). The pending decision is then recomputed: same candidates keep \
+their `decision_id`, otherwise `pending_decision` carries a new decision, so \
+ask the question it returns. Needs `context_update` or `client_updates`."""
 
 _GET_SESSION_DESCRIPTION = """\
 Read the public state of a session: status, turn counters, question outcomes, \
-touched targets, progress, client overrides, and the pending decision with all \
-its candidates. Read-only, no turn consumed, no LLM call.
-
-Never returns prompts, embeddings, selection scores or detailed semantic \
-evidence: those do not exist in the public contract."""
+touched targets, progress, client overrides, and the pending decision with its \
+candidates. Read-only: no turn consumed, no model call. Never returns prompts, \
+embeddings or selection scores."""
 
 _SUBMIT_FEEDBACK_DESCRIPTION = """\
-Declare what the conversation really produced. Does not modify the session state \
-and does not retroactively change any scoring.
+Record what the conversation really produced: `result` success, partial or \
+failure, and optionally your own outcome `label` ("purchase", \
+"appointment"). Does not change the session state or any scoring. `metadata` \
+holds short correlation facts only (an id, an amount, a flag), never \
+messages, answers or transcripts."""
 
-`result` is success, partial or failure. `label` names your own business outcome \
-("purchase", "appointment", "application_completed"). `metadata` holds short \
-correlation facts only — an id, an amount, a flag. Never put messages, answers, \
-summaries or transcripts in it."""
+# Tool annotations: only the reads are read-only. Every tool acts on Zelinqa
+# alone (closed world) and none deletes data; a repeated write may record a
+# second answer, so no write is idempotent.
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+WRITES = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=False,
+)
+
+
+class SessionStateOutput(SessionStateResponse):
+    """Public session state, with `state_version` mirrored at the top level."""
+
+    state_version: int | None = Field(
+        default=None, description="Copy of versions.state_version, sent on the next mutation."
+    )
+
+
+class NextOutput(NextResponse):
+    """Next best questions, with `state_version` mirrored at the top level."""
+
+    state_version: int | None = Field(
+        default=None, description="Copy of versions.state_version, sent on the next mutation."
+    )
+
+
+class ZelinqaServer(MCPServer[None]):
+    """MCPServer whose argument errors read like every other tool error."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Context[None, Any] | None = None
+    ) -> CallToolResult | InputRequiredResult:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except UnexpectedToolError:
+            raise
+        except ToolError as error:
+            # Arguments that do not match the input schema: the SDK's own message
+            # names internal models and links to pydantic's documentation.
+            if isinstance(error.__cause__, ValidationError):
+                translated = tool_error_for(error.__cause__)
+                raise ToolError(f"Error executing tool {name}: {translated}") from error.__cause__
+            raise
+
 
 _SESSION_ID_FIELD = Field(description="Session id returned by zelinqa_create_session.")
 _STATE_VERSION_FIELD = Field(
@@ -215,10 +242,6 @@ class ZelinqaRuntimeClient(Protocol):
 ClientFactory = Callable[[], ZelinqaRuntimeClient]
 
 
-class MissingAPIKeyError(RuntimeError):
-    """`ZELINQA_API_KEY` is absent from the server environment."""
-
-
 def _env_float(name: str) -> float | None:
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
@@ -253,10 +276,24 @@ def default_client_factory() -> ZelinqaRuntimeClient:
     read here and nowhere else, and is never logged or returned.
     """
 
+    from zelinqa import AsyncZelinqaClient  # imported lazily: tests inject a fake client
+
+    # No cast: mypy checks structurally that the SDK client still satisfies
+    # ZelinqaRuntimeClient, so a signature drift in `zelinqa` fails the type check here.
+    return AsyncZelinqaClient(**_client_options())
+
+
+def default_configuration_factory() -> ConfigurationReader:
+    """Build the configuration client from the same environment as the runtime one."""
+
+    from zelinqa import AsyncZelinqaConfigurationClient
+
+    return AsyncZelinqaConfigurationClient(**_client_options())
+
+
+def _client_options() -> dict[str, Any]:
     if not api_key_is_configured():
         raise MissingAPIKeyError("ZELINQA_API_KEY is not set")
-
-    from zelinqa import AsyncZelinqaClient  # imported lazily: tests inject a fake client
 
     options: dict[str, Any] = {}
     base_url = os.environ.get("ZELINQA_BASE_URL", "").strip()
@@ -268,10 +305,7 @@ def default_client_factory() -> ZelinqaRuntimeClient:
     max_retries = _env_int("ZELINQA_MAX_RETRIES")
     if max_retries is not None:
         options["max_retries"] = max_retries
-
-    # No cast: mypy checks structurally that the SDK client still satisfies
-    # ZelinqaRuntimeClient, so a signature drift in `zelinqa` fails the type check here.
-    return AsyncZelinqaClient(**options)
+    return options
 
 
 class _ServerState:
@@ -372,10 +406,23 @@ async def _invoke(
     return with_state_version(payload)
 
 
+async def _invoke_as(
+    output: type[OutputT],
+    state: _ServerState,
+    call: Awaitable[Any],
+    *,
+    session_id: str | None = None,
+) -> OutputT:
+    """`_invoke`, validated into the published output model of the tool."""
+
+    return output.model_validate(await _invoke(state, call, session_id=session_id))
+
+
 def build_advanced_server(
     client_factory: ClientFactory | None = None,
     *,
     log_level: str | None = None,
+    configuration_factory: ConfigurationFactory | None = None,
 ) -> MCPServer[None]:
     """Build the MCP server.
 
@@ -389,6 +436,7 @@ def build_advanced_server(
     """
 
     state = _ServerState(client_factory or default_client_factory)
+    configuration = ConfigurationAccess(configuration_factory or default_configuration_factory)
 
     @asynccontextmanager
     async def lifespan(_: MCPServer[None]) -> AsyncIterator[None]:
@@ -396,19 +444,25 @@ def build_advanced_server(
             yield None
         finally:
             await state.aclose()
+            await configuration.aclose()
 
     settings: dict[str, Any] = {"lifespan": lifespan}
     if log_level is not None:
         settings["log_level"] = log_level
 
-    server: MCPServer[None] = MCPServer(
+    server: MCPServer[None] = ZelinqaServer(
         SERVER_NAME,
         instructions=SERVER_INSTRUCTIONS,
         version=__version__,
         **settings,
     )
 
-    @server.tool(name="zelinqa_create_session", description=_CREATE_SESSION_DESCRIPTION)
+    @server.tool(
+        name="zelinqa_create_session",
+        title="Create session",
+        description=_CREATE_SESSION_DESCRIPTION,
+        annotations=WRITES,
+    )
     async def zelinqa_create_session(
         client_reference: Annotated[
             str | None,
@@ -430,13 +484,19 @@ def build_advanced_server(
         initial_history: Annotated[
             list[InitialHistoryItemInput] | None,
             Field(
-                default=None, max_length=100, description="Conversation started outside Zelinqa."
+                default=None,
+                max_length=100,
+                description=(
+                    "Only for a conversation that started outside Zelinqa: read once to "
+                    "build the initial state, never stored or returned."
+                ),
             ),
         ] = None,
         attributes: VisitorAttributes | None = None,
-    ) -> dict[str, Any]:
+    ) -> SessionStateOutput:
         client = await state.client()
-        return await _invoke(
+        return await _invoke_as(
+            SessionStateOutput,
             state,
             client.create_session(
                 client_reference=client_reference,
@@ -451,23 +511,52 @@ def build_advanced_server(
             ),
         )
 
-    @server.tool(name="zelinqa_resume_session", description=_RESUME_SESSION_DESCRIPTION)
-    async def zelinqa_resume_session(session_id: SessionId) -> dict[str, Any]:
+    @server.tool(
+        name="zelinqa_resume_session",
+        title="Resume session",
+        description=_RESUME_SESSION_DESCRIPTION,
+        annotations=READ_ONLY,
+    )
+    async def zelinqa_resume_session(session_id: SessionId) -> SessionStateOutput:
         client = await state.client()
-        return await _invoke(state, client.get_session(session_id))
+        return await _invoke_as(SessionStateOutput, state, client.get_session(session_id))
 
-    @server.tool(name="zelinqa_next", description=_NEXT_DESCRIPTION)
+    @server.tool(
+        name="zelinqa_next",
+        title="Next questions",
+        description=_NEXT_DESCRIPTION,
+        annotations=WRITES,
+    )
     async def zelinqa_next(
         session_id: SessionId,
         state_version: StateVersion = None,
-        previous_turn: PreviousTurnInput | None = None,
+        previous_turn: Annotated[
+            PreviousTurnInput | None,
+            Field(
+                default=None,
+                description=(
+                    "The turn that just happened: the question you asked and the "
+                    "person's reply. Omit it on the first turn."
+                ),
+            ),
+        ] = None,
         context_update: ContextUpdateInput | None = None,
         client_updates: ClientUpdatesInput | None = None,
-        selection: SelectionInput | None = None,
-    ) -> dict[str, Any]:
+        selection: Annotated[
+            SelectionInput | None,
+            Field(
+                default=None,
+                description=(
+                    "Constraints for this call only, for example to force closed "
+                    "questions or to stay inside a dimension."
+                ),
+            ),
+        ] = None,
+    ) -> NextOutput:
         client = await state.client()
         version = await _resolve_state_version(state, client, session_id, state_version)
-        return await _invoke(
+        return await _invoke_as(
+            NextOutput,
             state,
             client.next(
                 session_id,
@@ -480,20 +569,26 @@ def build_advanced_server(
             session_id=session_id,
         )
 
-    @server.tool(name="zelinqa_apply_events", description=_APPLY_EVENTS_DESCRIPTION)
+    @server.tool(
+        name="zelinqa_apply_events",
+        title="Apply events",
+        description=_APPLY_EVENTS_DESCRIPTION,
+        annotations=WRITES,
+    )
     async def zelinqa_apply_events(
         session_id: SessionId,
         state_version: StateVersion = None,
         context_update: ContextUpdateInput | None = None,
         client_updates: ClientUpdatesInput | None = None,
-    ) -> dict[str, Any]:
+    ) -> SessionStateOutput:
         if context_update is None and client_updates is None:
             raise ToolError(
                 "invalid_request: zelinqa_apply_events needs context_update or client_updates"
             )
         client = await state.client()
         version = await _resolve_state_version(state, client, session_id, state_version)
-        return await _invoke(
+        return await _invoke_as(
+            SessionStateOutput,
             state,
             client.apply_events(
                 session_id,
@@ -504,12 +599,31 @@ def build_advanced_server(
             session_id=session_id,
         )
 
-    @server.tool(name="zelinqa_get_session", description=_GET_SESSION_DESCRIPTION)
-    async def zelinqa_get_session(session_id: SessionId) -> dict[str, Any]:
+    @server.tool(
+        name="zelinqa_get_session",
+        title="Get session",
+        description=_GET_SESSION_DESCRIPTION,
+        annotations=READ_ONLY,
+    )
+    async def zelinqa_get_session(session_id: SessionId) -> SessionStateOutput:
         client = await state.client()
-        return await _invoke(state, client.get_session(session_id))
+        return await _invoke_as(SessionStateOutput, state, client.get_session(session_id))
 
-    @server.tool(name="zelinqa_submit_feedback", description=_SUBMIT_FEEDBACK_DESCRIPTION)
+    @server.tool(
+        name="zelinqa_describe",
+        title="Describe project",
+        description=DESCRIBE_DESCRIPTION,
+        annotations=READ_ONLY,
+    )
+    async def zelinqa_describe() -> ProjectDescription:
+        return await configuration.describe()
+
+    @server.tool(
+        name="zelinqa_submit_feedback",
+        title="Submit feedback",
+        description=_SUBMIT_FEEDBACK_DESCRIPTION,
+        annotations=WRITES,
+    )
     async def zelinqa_submit_feedback(
         session_id: SessionId,
         result: Annotated[
@@ -530,9 +644,10 @@ def build_advanced_server(
                 ),
             ),
         ] = None,
-    ) -> dict[str, Any]:
+    ) -> FeedbackResponse:
         client = await state.client()
-        return await _invoke(
+        return await _invoke_as(
+            FeedbackResponse,
             state,
             client.submit_feedback(
                 session_id,
@@ -549,6 +664,7 @@ def build_advanced_server(
         zelinqa_next,
         zelinqa_apply_events,
         zelinqa_get_session,
+        zelinqa_describe,
         zelinqa_submit_feedback,
     )
     return server
@@ -559,10 +675,17 @@ def build_server(
     *,
     log_level: str | None = None,
     advanced: bool = False,
+    configuration_factory: ConfigurationFactory | None = None,
 ) -> MCPServer[None]:
     """Business tools by default; the technical surface is explicitly opt-in."""
     if advanced:
-        return build_advanced_server(client_factory, log_level=log_level)
+        return build_advanced_server(
+            client_factory, log_level=log_level, configuration_factory=configuration_factory
+        )
     from .business import build_business_server
 
-    return build_business_server(client_factory or default_client_factory, log_level=log_level)
+    return build_business_server(
+        client_factory or default_client_factory,
+        log_level=log_level,
+        configuration_factory=configuration_factory or default_configuration_factory,
+    )

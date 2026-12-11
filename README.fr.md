@@ -6,20 +6,21 @@ et [les prérequis de publication](RELEASING.md).
 
 Le modèle manipule le texte des questions, les réponses, les libellés des choix et
 un nom de conversation. `zelinqa_adjust` utilise aussi les identifiants métier
-configurés des dimensions et informations. Le SDK gère les identifiants de session,
+configurés des dimensions et informations, que liste `zelinqa_describe`. Le SDK gère les identifiants de session,
 de question et de décision ainsi que la version de l'état.
 
 | Outil | Fonction |
 |---|---|
 | `zelinqa_start` | Démarrer ou retrouver une conversation nommée et sa première question ou la question en attente ; attributs du visiteur facultatifs (`attributes`) |
 | `zelinqa_next_question` | Envoyer la réponse et obtenir la suite ; sans réponse, réafficher la question en attente sans consommer de tour |
-| `zelinqa_add_context` | Ajouter un résumé de contexte |
-| `zelinqa_adjust` | Appliquer des données confirmées, des attributs du visiteur ou des statuts sans consommer de tour |
+| `zelinqa_adjust` | Transmettre un résumé de contexte (`summary`), des données confirmées, des attributs du visiteur ou des statuts sans consommer de tour |
+| `zelinqa_describe` | Lister les attributs du visiteur et leurs valeurs, les dimensions et les informations du projet ; lecture seule, scope `configuration:read` requis |
 | `zelinqa_status` | Relire la progression et la question en attente |
 | `zelinqa_feedback` | Enregistrer le résultat métier observé |
 | `zelinqa_forget` | Libérer la mémoire locale, sans supprimer les données serveur |
+| `zelinqa_add_context` | Obsolète : utiliser `zelinqa_adjust` avec `summary` ; retiré en 2.0 |
 
-La boucle utilise sept outils métier : `zelinqa_start` renvoie directement la
+La boucle utilise huit outils métier : `zelinqa_start` renvoie directement la
 première question. La poser, attendre la réponse, puis appeler
 `zelinqa_next_question` avec les mots de la personne ou les libellés exacts des
 choix. Répéter jusqu'à l'arrêt ou l'atteinte de l'objectif, puis déclarer le vrai
@@ -44,15 +45,17 @@ des valeurs inventées. Une erreur de conflit exige `zelinqa_status` avant de r�
 
 Si le système connaît déjà un attribut du visiteur, par exemple le type de
 client lu dans le CRM, `zelinqa_start` et `zelinqa_adjust` l'acceptent dans
-`attributes` (`{"Type de client": "Professionnel"}`) : la question de tri n'est
-jamais posée, et seules les questions de ce visiteur peuvent sortir.
+`attributes` (`{"Type de client": "Professionnel"}`) : la question reliée n'est
+jamais posée, et seules les questions classées sous cette valeur, ou posées à
+tous, peuvent sortir.
 `attribute_unknown` ou `attribute_value_unknown` signalent un attribut ou un
 choix absent du projet ; rien n'est appliqué.
 
-`zelinqa_adjust` et `zelinqa_add_context` peuvent remplacer la question en attente,
-par exemple quand l'information qu'elle demandait est désormais connue : toujours
-poser la question renvoyée. Si la personne a déjà répondu à une question remplacée,
-transmettre cette réponse avec `zelinqa_add_context`, pas avec `zelinqa_next_question`.
+Une information utile dite hors d'une question passe par `zelinqa_adjust` dans
+`summary`. `zelinqa_adjust` peut remplacer la question en attente, par exemple quand
+l'information qu'elle demandait est désormais connue : toujours poser la question
+renvoyée. Si la personne a déjà répondu à une question remplacée, transmettre cette
+réponse dans `summary` de `zelinqa_adjust`, pas avec `zelinqa_next_question`.
 Le serveur conserve au maximum 128 conversations locales. Après redémarrage, l'hôte
 doit fournir `ZELINQA_SESSION_ID` et `ZELINQA_CONVERSATION` pour reprendre une session.
 Il ne faut pas envoyer deux réponses simultanément pour la même conversation.

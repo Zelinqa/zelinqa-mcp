@@ -22,7 +22,7 @@ dependencies = [
     "zelinqa>=1.1.0,<2",
     # mcp 2.x: the server class is mcp.server.mcpserver.MCPServer and host/port are
     # transport options of run(). The major bound is deliberate.
-    "mcp>=2.2,<3",
+    "mcp>=2.3,<3",
     # mcp 2.x requires pydantic 2.12 or newer.
     "pydantic>=2.12,<3",
 ]

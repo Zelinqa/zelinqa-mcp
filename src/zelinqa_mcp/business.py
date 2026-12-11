@@ -17,9 +17,26 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field
 from zelinqa import AsyncSession, AsyncZelinqaClient, answer_turn
-from zelinqa.models import FeedbackResult, NextResponse, QuestionOutcome, SessionStateResponse
+from zelinqa.errors import (
+    ZelinqaAPIError,
+    ZelinqaIdempotencyContentionError,
+    ZelinqaIdempotencyKeyReusedError,
+)
+from zelinqa.models import (
+    FeedbackResult,
+    NextResponse,
+    ObjectiveProgress,
+    QuestionOutcome,
+    SessionStateResponse,
+)
 
 from . import __version__
+from ._describe import (
+    DESCRIBE_DESCRIPTION,
+    ConfigurationAccess,
+    ConfigurationFactory,
+    ProjectDescription,
+)
 from ._errors import translated_errors
 from ._inputs import (
     ClientUpdatesInput,
@@ -29,7 +46,7 @@ from ._inputs import (
     VisitorAttributes,
 )
 from ._payloads import scrub_secrets
-from .server import ClientFactory, _ServerState
+from .server import READ_ONLY, WRITES, ClientFactory, ZelinqaServer, _ServerState
 
 Conversation = Annotated[
     str,
@@ -40,6 +57,40 @@ Conversation = Annotated[
     ),
 ]
 Text = Annotated[str, Field(min_length=1, max_length=8000)]
+FreeText = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=4000,
+        description="Free text added to the chosen labels, only for a semi-open question.",
+    ),
+]
+Summary = Annotated[
+    str,
+    Field(
+        min_length=1,
+        max_length=16000,
+        description=(
+            "Something useful said outside a question, or the reply to a question that was "
+            "replaced. Analysed by the engine, which may need a model call."
+        ),
+    ),
+]
+
+StopReason = Literal["no_question_available", "max_turns_reached"] | str
+SessionStatus = Literal["active", "completed", "stopped"] | str
+WarningCode = (
+    Literal["objective_achieved", "eligibility_exhausted_fallback", "constraints_relaxed"] | str
+)
+DegradedReason = (
+    Literal[
+        "missing_user_text",
+        "summary_only_context",
+        "semantic_service_unavailable",
+        "unresolved_previous_turn",
+    ]
+    | str
+)
 
 
 class DimensionAdjustment(BaseModel):
@@ -49,6 +100,47 @@ class DimensionAdjustment(BaseModel):
 
     id: Annotated[str, Field(min_length=1, max_length=128)]
     status: Literal["achieved", "not_achieved", "excluded"]
+
+
+class QuestionView(BaseModel):
+    """One question to ask, as published."""
+
+    rank: int = Field(description="1 is the question to ask first.")
+    text: str = Field(description="Published wording: ask it without changing its meaning.")
+    type: Literal["open", "single_choice", "multiple_choice", "semi_open"]
+    selection_mode: Literal["single", "multiple"] | None
+    choices: list[str] = Field(
+        description="Exact labels to send back in choice_labels; empty for an open question."
+    )
+
+
+class BusinessView(BaseModel):
+    """The conversation as the agent needs it. Every key is always present."""
+
+    questions: list[QuestionView] = Field(description="Ranked questions; empty when none is left.")
+    progress: ObjectiveProgress
+    turn_count: int
+    turns_remaining: int
+    degraded: bool
+    action: Literal["ask", "stop"] | None = Field(
+        description="After a reply: ask or stop. Null after a read or an update."
+    )
+    stop_reason: StopReason | None = Field(description="Why action is stop; null otherwise.")
+    status: SessionStatus | None = Field(
+        description="After a read or an update: the session status. Null after a reply."
+    )
+    warnings: list[WarningCode]
+    degraded_reasons: list[DegradedReason]
+
+
+class FeedbackAck(BaseModel):
+    recorded: bool
+    recorded_at: str = Field(description="When the API recorded the result (ISO 8601).")
+
+
+class ForgetAck(BaseModel):
+    forgotten_locally: bool
+    server_data_deleted: bool
 
 
 GUIDE = """Zelinqa selects the next useful question from a configuration published by
@@ -76,17 +168,20 @@ What the engine reads
   what personalises the next question. Choices alone need no model call.
 
 Also available, none consumes a turn
-- zelinqa_add_context: something useful said outside a question.
-- zelinqa_adjust: a value, visitor attribute or dimension status your system
-  already knows.
+- zelinqa_adjust: what your system already knows (a value, a visitor attribute,
+  a dimension status) or a summary of something said outside a question. A
+  visitor attribute skips its linked question: only the questions filed under
+  that value, or asked to everyone, can come up.
+- zelinqa_describe: the attribute, dimension and information IDs this project
+  accepts. Use only those; never guess an ID.
 - zelinqa_status: the pending question and progress, to resynchronise after
   an error or a conflict.
 - zelinqa_forget: free this process's memory; server data is kept.
 
-zelinqa_add_context and zelinqa_adjust can replace the pending question, for
-example when the information it asked for is now known. Always ask the
-question they return. If the person already answered a question that was
-replaced, send that answer with zelinqa_add_context, not zelinqa_next_question.
+zelinqa_adjust can replace the pending question, for example when the
+information it asked for is now known. Always ask the question it returns. If
+the person already answered a question that was replaced, send that answer as a
+summary in zelinqa_adjust, not with zelinqa_next_question.
 
 Rules
 - Never invent an answer, an outcome, a value or an ID.
@@ -108,11 +203,12 @@ customer conversation. Report each step as pass or fail with what you observed.
    same question still pending, no turn consumed.
 5. zelinqa_next_question with an outcome alone for an open question -> refused;
    the same call with the person's words -> accepted.
-6. zelinqa_add_context with one sentence unrelated to the pending question -> same
-   pending question, no turn consumed.
-7. zelinqa_adjust with a configured business ID -> progress reflects it, no turn
-   consumed; if it is the information the pending question asks for, a different
-   question is returned. Skip if no ID is known, and say so.
+6. zelinqa_adjust with a one-sentence summary unrelated to the pending question
+   -> same pending question, no turn consumed.
+7. zelinqa_describe -> the project's IDs. zelinqa_adjust with one of them ->
+   progress reflects it, no turn consumed; if it is the information the pending
+   question asks for, a different question is returned. If zelinqa_describe is
+   refused for lack of the configuration:read scope, skip and say so.
 8. zelinqa_status -> matches the last reply.
 9. zelinqa_start with a second name -> an independent conversation; the first
    one is unchanged.
@@ -126,41 +222,66 @@ Never print an API key, and do not claim persistence the API did not acknowledge
 @dataclass
 class Entry:
     session: AsyncSession
-    view: dict[str, Any]
+    view: BusinessView
     lock: anyio.Lock = field(default_factory=anyio.Lock)
     uncertain: bool = False
 
 
-def business_view(response: NextResponse | SessionStateResponse) -> dict[str, Any]:
+def business_view(response: NextResponse | SessionStateResponse) -> BusinessView:
     """Allowlist the useful fields: no API IDs, target maps, or state versions."""
-    pending = response if isinstance(response, NextResponse) else response.pending_decision
+    if isinstance(response, NextResponse):
+        # After a reply: the decision itself, no session status.
+        pending: Any = response
+        reply_fields: dict[str, Any] = {
+            "action": response.action,
+            "stop_reason": response.stop_reason,
+            "status": None,
+            "warnings": list(response.warnings),
+            "degraded_reasons": list(response.degraded_reasons),
+        }
+    else:
+        # After a read or an update: the session status, no decision outcome.
+        pending = response.pending_decision
+        reply_fields = {
+            "action": None,
+            "stop_reason": None,
+            "status": response.status,
+            "warnings": [],
+            "degraded_reasons": [],
+        }
     candidates = pending.candidates if pending else []
-    result: dict[str, Any] = {
-        "questions": [
-            {
-                "rank": c.rank,
-                "text": scrub_secrets(c.text),
-                "type": c.type,
-                "selection_mode": c.selection_mode,
-                "choices": [scrub_secrets(choice.label) for choice in c.choices],
-            }
+    return BusinessView(
+        questions=[
+            QuestionView(
+                rank=c.rank,
+                text=scrub_secrets(c.text),
+                type=c.type,
+                selection_mode=c.selection_mode,
+                choices=[scrub_secrets(choice.label) for choice in c.choices],
+            )
             for c in candidates
         ],
-        "progress": response.progress.objective.model_dump(mode="json"),
-        "turn_count": response.turn_count,
-        "turns_remaining": response.turns_remaining,
-        "degraded": response.degraded,
-    }
-    if isinstance(response, NextResponse):
-        result.update(
-            action=response.action,
-            stop_reason=response.stop_reason,
-            warnings=response.warnings,
-            degraded_reasons=response.degraded_reasons,
+        progress=response.progress.objective,
+        turn_count=response.turn_count,
+        turns_remaining=response.turns_remaining,
+        degraded=response.degraded,
+        **reply_fields,
+    )
+
+
+def rejected_before_applying(error: BaseException) -> bool:
+    """A 400 or 422 refusal: the API applied nothing, so the local view still holds.
+
+    Conflicts, time-outs, server and connection errors leave the outcome unknown.
+    """
+
+    return (
+        isinstance(error, ZelinqaAPIError)
+        and error.status_code in (400, 422)
+        and not isinstance(
+            error, ZelinqaIdempotencyKeyReusedError | ZelinqaIdempotencyContentionError
         )
-    else:
-        result["status"] = response.status
-    return result
+    )
 
 
 def build_business_server(
@@ -168,10 +289,16 @@ def build_business_server(
     *,
     log_level: str | None = None,
     capacity: int = 128,
+    configuration_factory: ConfigurationFactory | None = None,
 ) -> MCPServer[None]:
     if capacity < 1:
         raise ValueError("capacity must be positive")
     state = _ServerState(factory)
+    if configuration_factory is None:
+        from .server import default_configuration_factory
+
+        configuration_factory = default_configuration_factory
+    configuration = ConfigurationAccess(configuration_factory)
     entries: dict[str, Entry] = {}
     registry_lock = anyio.Lock()
 
@@ -182,8 +309,9 @@ def build_business_server(
         finally:
             entries.clear()
             await state.aclose()
+            await configuration.aclose()
 
-    server: MCPServer[None] = MCPServer(
+    server: MCPServer[None] = ZelinqaServer(
         "zelinqa",
         instructions=GUIDE,
         version=__version__,
@@ -223,34 +351,91 @@ def build_business_server(
                     validate(entry)
                 try:
                     yield entry
-                except BaseException:
-                    # After an error, never assume the mutation was not committed.
-                    entry.uncertain = True
+                except BaseException as error:
+                    # After an error, never assume the mutation was not committed,
+                    # except for a refusal of the request itself.
+                    if not rejected_before_applying(error):
+                        entry.uncertain = True
                     raise
         finally:
             entry.lock.release()
 
-    async def ensure_question(entry: Entry) -> dict[str, Any]:
+    async def ensure_question(entry: Entry) -> BusinessView:
         if (
             entry.session.pending_decision is None
-            and entry.view.get("action") != "stop"
-            and entry.view.get("status") not in {"completed", "stopped"}
+            and entry.view.action != "stop"
+            and entry.view.status not in {"completed", "stopped"}
         ):
             entry.view = business_view(await entry.session.next())
         return entry.view
 
+    async def apply_updates(
+        conversation: str,
+        *,
+        summary: str | None = None,
+        dimensions: list[DimensionAdjustment] | None = None,
+        data: list[DataUpdateInput] | None = None,
+        objective: Literal["achieved", "not_achieved"] | None = None,
+        attributes: dict[str, Any] | None = None,
+    ) -> BusinessView:
+        known = (dimensions, data, objective, attributes)
+        if summary is None and all(value is None for value in known):
+            raise ToolError(
+                "invalid_request: provide summary, dimensions, data, objective or attributes"
+            )
+        if dimensions is not None and len({item.id for item in dimensions}) != len(dimensions):
+            raise ToolError("invalid_request: duplicate dimension IDs in one adjustment")
+        if data is not None and len({item.id for item in data}) != len(data):
+            raise ToolError("invalid_request: duplicate data IDs in one adjustment")
+
+        client_updates: dict[str, Any] | None = None
+        if any(value is not None for value in known):
+            with translated_errors(business=True):
+                client_updates = ClientUpdatesInput(
+                    dimensions=(
+                        [
+                            DimensionUpdateInput(
+                                id=item.id,
+                                operation="exclude" if item.status == "excluded" else "set",
+                                status=None if item.status == "excluded" else item.status,
+                            )
+                            for item in dimensions
+                        ]
+                        if dimensions is not None
+                        else None
+                    ),
+                    data=data,
+                    objective=(
+                        ObjectiveUpdateInput(operation="set", status=objective)
+                        if objective is not None
+                        else None
+                    ),
+                    attributes=attributes,
+                ).wire()
+        context_update = {"mode": "summary", "text": summary} if summary is not None else None
+        async with mutation(conversation) as entry:
+            entry.view = business_view(
+                await entry.session.apply_events(
+                    context_update=cast(Any, context_update),
+                    client_updates=cast(Any, client_updates),
+                )
+            )
+            return entry.view
+
     @server.tool(
         name="zelinqa_start",
+        title="Start conversation",
         description=(
             "Start or recover a named conversation and get its first (or pending) question. "
             "Reusing a name returns its current state, not a new session. Optional "
             "`attributes`: visitor attribute values your system already knows (for example "
-            "the customer type from a CRM); the matching sorting question is then never asked."
+            "the customer type from a CRM); their linked questions are then never asked."
         ),
+        annotations=WRITES,
     )
     async def start(
         conversation: Conversation, attributes: VisitorAttributes | None = None
-    ) -> dict[str, Any]:
+    ) -> BusinessView:
         created = False
         async with registry_lock:
             if conversation not in entries:
@@ -285,6 +470,7 @@ def build_business_server(
 
     @server.tool(
         name="zelinqa_next_question",
+        title="Next question",
         description=(
             "Report the person's reply to the pending question and get the next one. "
             "Without a reply, returns the pending question without consuming a turn. "
@@ -292,16 +478,17 @@ def build_business_server(
             "For an open question, send the person's words; an outcome alone is refused "
             "except refused or asked_no_answer."
         ),
+        annotations=WRITES,
     )
     async def next_question(
         conversation: Conversation,
         user_text: Text | None = None,
         candidate_rank: Annotated[int, Field(ge=1, le=10)] = 1,
         choice_labels: Annotated[list[str] | None, Field(max_length=50)] = None,
-        free_text: Text | None = None,
+        free_text: FreeText | None = None,
         outcome: QuestionOutcome | None = None,
         assistant_text: Text | None = None,
-    ) -> dict[str, Any]:
+    ) -> BusinessView:
         has_reply = candidate_rank != 1 or any(
             value is not None
             for value in (user_text, choice_labels, free_text, outcome, assistant_text)
@@ -335,82 +522,65 @@ def build_business_server(
 
     @server.tool(
         name="zelinqa_add_context",
+        title="Add context (Deprecated)",
         description=(
-            "Report extra conversation context without asking a question or consuming a turn. "
-            "This text may require language-model analysis. The pending question can change "
-            "as a result: ask the question returned."
+            "Deprecated: use zelinqa_adjust with summary; removed in 2.0. "
+            "Reports extra conversation context without asking a question or consuming a "
+            "turn. The pending question can change as a result: ask the question returned."
         ),
+        annotations=WRITES,
     )
-    async def add_context(
-        conversation: Conversation, summary: Annotated[str, Field(min_length=1, max_length=16000)]
-    ) -> dict[str, Any]:
-        async with mutation(conversation) as entry:
-            entry.view = business_view(
-                await entry.session.apply_events(
-                    context_update={"mode": "summary", "text": summary}
-                )
-            )
-            return entry.view
+    async def add_context(conversation: Conversation, summary: Summary) -> BusinessView:
+        return await apply_updates(conversation, summary=summary)
 
     @server.tool(
         name="zelinqa_adjust",
+        title="Adjust conversation",
         description=(
-            "Apply confirmed business data, visitor attribute values, dimension statuses or "
-            "an objective override without asking a question or consuming a turn. Use "
-            "configured information, attribute and dimension IDs; never invent values or "
-            "mark an unverified result achieved. "
-            "The pending question can change, for example when it asked for data that is "
-            "now known: ask the question returned."
+            "Report what your system already knows, without asking a question or consuming "
+            "a turn: a `summary` of something said outside a question, confirmed `data`, "
+            "visitor `attributes`, dimension statuses or an `objective` override. Use the IDs "
+            "zelinqa_describe lists; never invent values or mark an unverified result "
+            "achieved. The pending question can change, for example when it asked for data "
+            "that is now known: ask the question returned."
         ),
+        annotations=WRITES,
     )
     async def adjust(
         conversation: Conversation,
+        summary: Summary | None = None,
         dimensions: Annotated[
             list[DimensionAdjustment] | None, Field(min_length=1, max_length=100)
         ] = None,
         data: Annotated[list[DataUpdateInput] | None, Field(min_length=1, max_length=100)] = None,
         objective: Literal["achieved", "not_achieved"] | None = None,
         attributes: VisitorAttributes | None = None,
-    ) -> dict[str, Any]:
-        if dimensions is None and data is None and objective is None and attributes is None:
-            raise ToolError("invalid_request: provide dimensions, data, objective or attributes")
-        if dimensions is not None and len({item.id for item in dimensions}) != len(dimensions):
-            raise ToolError("invalid_request: duplicate dimension IDs in one adjustment")
-        if data is not None and len({item.id for item in data}) != len(data):
-            raise ToolError("invalid_request: duplicate data IDs in one adjustment")
-
-        updates = ClientUpdatesInput(
-            dimensions=(
-                [
-                    DimensionUpdateInput(
-                        id=item.id,
-                        operation="exclude" if item.status == "excluded" else "set",
-                        status=None if item.status == "excluded" else item.status,
-                    )
-                    for item in dimensions
-                ]
-                if dimensions is not None
-                else None
-            ),
+    ) -> BusinessView:
+        return await apply_updates(
+            conversation,
+            summary=summary,
+            dimensions=dimensions,
             data=data,
-            objective=(
-                ObjectiveUpdateInput(operation="set", status=objective)
-                if objective is not None
-                else None
-            ),
+            objective=objective,
             attributes=attributes,
         )
-        async with mutation(conversation) as entry:
-            entry.view = business_view(
-                await entry.session.apply_events(client_updates=updates.wire())
-            )
-            return entry.view
+
+    @server.tool(
+        name="zelinqa_describe",
+        title="Describe project",
+        description=DESCRIBE_DESCRIPTION,
+        annotations=READ_ONLY,
+    )
+    async def describe() -> ProjectDescription:
+        return await configuration.describe()
 
     @server.tool(
         name="zelinqa_status",
+        title="Conversation status",
         description="Refresh progress and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+        annotations=READ_ONLY,
     )
-    async def status(conversation: Conversation) -> dict[str, Any]:
+    async def status(conversation: Conversation) -> BusinessView:
         async with mutation(conversation, refresh=True) as entry:
             entry.view = business_view(await entry.session.refresh())
             entry.uncertain = False
@@ -418,25 +588,29 @@ def build_business_server(
 
     @server.tool(
         name="zelinqa_feedback",
+        title="Record business result",
         description="Record the actual business result: success, partial or failure. This does not itself mark the conversation objective achieved.",
+        annotations=WRITES,
     )
     async def feedback(
         conversation: Conversation,
         result: FeedbackResult,
         label: Annotated[str | None, Field(max_length=128)] = None,
-    ) -> dict[str, Any]:
+    ) -> FeedbackAck:
         async with mutation(conversation) as entry:
             response = await entry.session.submit_feedback(result=result, label=label)
-            return {"recorded": True, "recorded_at": response.recorded_at.isoformat()}
+            return FeedbackAck(recorded=True, recorded_at=response.recorded_at.isoformat())
 
     @server.tool(
         name="zelinqa_forget",
+        title="Forget conversation",
         description="Release a finished conversation from this process's memory. Does NOT delete server data. The host must keep its session ID outside the model to resume later.",
+        annotations=WRITES,
     )
-    async def forget(conversation: Conversation) -> dict[str, Any]:
+    async def forget(conversation: Conversation) -> ForgetAck:
         async with mutation(conversation, refresh=True):
             del entries[conversation]
-            return {"forgotten_locally": True, "server_data_deleted": False}
+            return ForgetAck(forgotten_locally=True, server_data_deleted=False)
 
     @server.resource("zelinqa://guide", name="Zelinqa conversation guide", mime_type="text/plain")
     def guide() -> str:

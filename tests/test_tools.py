@@ -34,6 +34,7 @@ EXPECTED_TOOLS = {
     "zelinqa_next",
     "zelinqa_apply_events",
     "zelinqa_get_session",
+    "zelinqa_describe",
     "zelinqa_submit_feedback",
 }
 
@@ -83,16 +84,20 @@ async def test_tool_descriptions_teach_the_turn_protocol(client: FakeRuntimeClie
     async with connect(client) as session:
         listed = await session.list_tools()
 
-    description = next(
-        tool.description or "" for tool in listed.tools if tool.name == "zelinqa_next"
-    )
+        instructions = session.instructions or ""
+
+    tool = next(tool for tool in listed.tools if tool.name == "zelinqa_next")
+    description = tool.description or ""
     assert "no `previous_turn`" in description
-    assert "assistant_text" in description
-    assert "user_text" in description
     assert "structured_answer" in description
-    assert "max_turns_reached" in description
-    assert "objective_achieved" in description
     assert 'action: "stop"' in description
+    # The detail lives in the parameters, which every host loads, and in the guide.
+    previous_turn = tool.input_schema["$defs"]["PreviousTurnInput"]["properties"]
+    assert "Required for an open question" in previous_turn["user_text"]["description"]
+    assert "asked_no_answer and refused need no text" in previous_turn["outcome"]["description"]
+    assert "accepted once" in previous_turn["decision_id"]["description"]
+    assert "max_turns_reached" in instructions
+    assert "objective_achieved" in instructions
 
 
 async def test_create_session_returns_the_contract_state(client: FakeRuntimeClient) -> None:
@@ -821,7 +826,8 @@ async def test_invalid_attributes_are_rejected_before_the_api(
             await call_tool(session, "zelinqa_create_session", attributes=attributes)
         )
 
-    assert "validation error" in message.lower() or "invalid_request" in message
+    assert "invalid_request" in message
+    assert "validation error for" not in message
     assert client.calls_to("create_session") == []
 
 
@@ -856,3 +862,50 @@ async def test_attribute_errors_tell_the_host_how_to_fix_them(
     assert code in message
     assert hint in message
     assert "request_id=req_attr" in message
+
+
+async def test_feedback_metadata_keeps_integers_and_booleans(client: FakeRuntimeClient) -> None:
+    client.queue("submit_feedback", FEEDBACK_ENREGISTRE)
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_submit_feedback",
+                session_id=SESSION_ID,
+                result="success",
+                metadata={"count": 42, "flag": True, "ratio": 1.5, "ref": "A-12"},
+            )
+        )
+
+    sent = client.calls_to("submit_feedback")[0].kwargs["metadata"]
+    assert type(sent["count"]) is int
+    assert sent["count"] == 42
+    assert sent["flag"] is True
+    assert type(sent["ratio"]) is float
+    assert sent["ref"] == "A-12"
+
+
+async def test_advanced_argument_errors_are_translated(client: FakeRuntimeClient) -> None:
+    async with connect(client) as session:
+        message = error_text(await call_tool(session, "zelinqa_create_session", max_turns=1000))
+
+    assert message.startswith("Error executing tool zelinqa_create_session: invalid_request: ")
+    assert "max_turns: Input should be less than or equal to 100" in message
+    for noise in ("validation error for", "errors.pydantic.dev", "Arguments"):
+        assert noise not in message
+    assert client.calls_to("create_session") == []
+
+
+async def test_results_validate_against_the_published_output_schema(
+    client: FakeRuntimeClient,
+) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        result = structured(await call_tool(session, "zelinqa_create_session"))
+
+    published = tools["zelinqa_create_session"].output_schema or {}
+    assert set(result) <= set(published["properties"])
+    assert "state_version" in published["properties"]

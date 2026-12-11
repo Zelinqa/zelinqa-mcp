@@ -107,3 +107,16 @@ def test_logging_is_configured_on_stderr_only() -> None:
     for handler in handlers:
         assert isinstance(handler, logging.StreamHandler)
         assert handler.stream is sys.stderr
+
+
+def test_help_does_not_advertise_the_http_transport(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["--help"])
+    help_text = capsys.readouterr().out
+    for hidden in ("--transport", "--host", "--port", "streamable-http"):
+        assert hidden not in help_text
+    assert "--advanced" in help_text
+
+
+def test_an_explicit_stdio_transport_still_parses() -> None:
+    assert build_parser().parse_args(["--transport", "stdio"]).transport == "stdio"

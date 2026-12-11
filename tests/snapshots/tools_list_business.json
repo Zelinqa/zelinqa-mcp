@@ -1,0 +1,2160 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Deprecated: use zelinqa_adjust with summary; removed in 2.0. Reports extra conversation context without asking a question or consuming a turn. The pending question can change as a result: ask the question returned.",
+    "inputSchema": {
+      "properties": {
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        },
+        "summary": {
+          "description": "Something useful said outside a question, or the reply to a question that was replaced. Analysed by the engine, which may need a model call.",
+          "maxLength": 16000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation",
+        "summary"
+      ],
+      "title": "add_contextArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_add_context",
+    "outputSchema": {
+      "$defs": {
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "QuestionView": {
+          "description": "One question to ask, as published.",
+          "properties": {
+            "choices": {
+              "description": "Exact labels to send back in choice_labels; empty for an open question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "rank": {
+              "description": "1 is the question to ask first.",
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selection Mode"
+            },
+            "text": {
+              "description": "Published wording: ask it without changing its meaning.",
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "text",
+            "type",
+            "selection_mode",
+            "choices"
+          ],
+          "title": "QuestionView",
+          "type": "object"
+        }
+      },
+      "description": "The conversation as the agent needs it. Every key is always present.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "stop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "title": "Action"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ObjectiveProgress"
+        },
+        "questions": {
+          "description": "Ranked questions; empty when none is left.",
+          "items": {
+            "$ref": "#/$defs/QuestionView"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a read or an update: the session status. Null after a reply.",
+          "title": "Status"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why action is stop; null otherwise.",
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons"
+      ],
+      "title": "BusinessView",
+      "type": "object"
+    },
+    "title": "Add context (Deprecated)"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Report what your system already knows, without asking a question or consuming a turn: a `summary` of something said outside a question, confirmed `data`, visitor `attributes`, dimension statuses or an `objective` override. Use the IDs zelinqa_describe lists; never invent values or mark an unverified result achieved. The pending question can change, for example when it asked for data that is now known: ask the question returned.",
+    "inputSchema": {
+      "$defs": {
+        "DataUpdateInput": {
+          "additionalProperties": false,
+          "description": "An explicit value the calling system already knows.\n\n`set` stores a confirmed value with the highest evidence priority, `unset`\nremoves the current value, `not_applicable` satisfies a success information\nwithout giving it a value.",
+          "properties": {
+            "id": {
+              "description": "Success information id.",
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "operation": {
+              "default": "set",
+              "enum": [
+                "set",
+                "unset",
+                "not_applicable"
+              ],
+              "title": "Operation",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Required for set, forbidden otherwise. A string, number, boolean, or a list of those; never an object.",
+              "title": "Value"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "DataUpdateInput",
+          "type": "object"
+        },
+        "DimensionAdjustment": {
+          "additionalProperties": false,
+          "description": "Business status translated to the API's dimension override operation.",
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved",
+                "excluded"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "title": "DimensionAdjustment",
+          "type": "object"
+        }
+      },
+      "properties": {
+        "attributes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "maxLength": 500,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "description": "Visitor attribute values your system already knows, e.g. {\"Customer type\": \"Business\"}. Key: attribute ID or name. Value: a choice of its linked question (value or label), or a list when it accepts several. Never guess: zelinqa_describe lists them.",
+              "maxProperties": 10,
+              "minProperties": 1,
+              "propertyNames": {
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attributes"
+        },
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DataUpdateInput"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Data"
+        },
+        "dimensions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DimensionAdjustment"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimensions"
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "description": "Something useful said outside a question, or the reply to a question that was replaced. Analysed by the engine, which may need a model call.",
+              "maxLength": 16000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Summary"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "title": "adjustArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_adjust",
+    "outputSchema": {
+      "$defs": {
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "QuestionView": {
+          "description": "One question to ask, as published.",
+          "properties": {
+            "choices": {
+              "description": "Exact labels to send back in choice_labels; empty for an open question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "rank": {
+              "description": "1 is the question to ask first.",
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selection Mode"
+            },
+            "text": {
+              "description": "Published wording: ask it without changing its meaning.",
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "text",
+            "type",
+            "selection_mode",
+            "choices"
+          ],
+          "title": "QuestionView",
+          "type": "object"
+        }
+      },
+      "description": "The conversation as the agent needs it. Every key is always present.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "stop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "title": "Action"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ObjectiveProgress"
+        },
+        "questions": {
+          "description": "Ranked questions; empty when none is left.",
+          "items": {
+            "$ref": "#/$defs/QuestionView"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a read or an update: the session status. Null after a reply.",
+          "title": "Status"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why action is stop; null otherwise.",
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons"
+      ],
+      "title": "BusinessView",
+      "type": "object"
+    },
+    "title": "Adjust conversation"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read what this project lets you pass to Zelinqa: visitor attributes with their allowed values, dimension IDs and names, and information IDs and labels for zelinqa_adjust. Reads the published configuration, never the draft. Read-only. Needs an API key with the configuration:read scope.",
+    "inputSchema": {
+      "properties": {},
+      "title": "describeArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_describe",
+    "outputSchema": {
+      "$defs": {
+        "AttributeView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "multiple": {
+              "description": "True when a list of several values is accepted.",
+              "title": "Multiple",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "values": {
+              "description": "Allowed values for `attributes`.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "multiple"
+          ],
+          "title": "AttributeView",
+          "type": "object"
+        },
+        "DimensionView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "title": "DimensionView",
+          "type": "object"
+        },
+        "InformationView": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "label"
+          ],
+          "title": "InformationView",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The published configuration, reduced to what an agent can pass to Zelinqa.",
+      "properties": {
+        "attributes": {
+          "description": "Visitor attributes, for `attributes` in zelinqa_start and zelinqa_adjust.",
+          "items": {
+            "$ref": "#/$defs/AttributeView"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
+        "configuration_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Published version these IDs belong to.",
+          "title": "Configuration Version"
+        },
+        "dimensions": {
+          "description": "Dimensions, for `dimensions`.",
+          "items": {
+            "$ref": "#/$defs/DimensionView"
+          },
+          "title": "Dimensions",
+          "type": "array"
+        },
+        "information": {
+          "description": "Information the project collects, for `data` in zelinqa_adjust.",
+          "items": {
+            "$ref": "#/$defs/InformationView"
+          },
+          "title": "Information",
+          "type": "array"
+        },
+        "project": {
+          "description": "Project name.",
+          "title": "Project",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "configuration_version",
+        "attributes",
+        "dimensions",
+        "information"
+      ],
+      "title": "ProjectDescription",
+      "type": "object"
+    },
+    "title": "Describe project"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Record the actual business result: success, partial or failure. This does not itself mark the conversation objective achieved.",
+    "inputSchema": {
+      "properties": {
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "result": {
+          "enum": [
+            "success",
+            "partial",
+            "failure"
+          ],
+          "title": "Result",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation",
+        "result"
+      ],
+      "title": "feedbackArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_feedback",
+    "outputSchema": {
+      "properties": {
+        "recorded": {
+          "title": "Recorded",
+          "type": "boolean"
+        },
+        "recorded_at": {
+          "description": "When the API recorded the result (ISO 8601).",
+          "title": "Recorded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recorded",
+        "recorded_at"
+      ],
+      "title": "FeedbackAck",
+      "type": "object"
+    },
+    "title": "Record business result"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Release a finished conversation from this process's memory. Does NOT delete server data. The host must keep its session ID outside the model to resume later.",
+    "inputSchema": {
+      "properties": {
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "title": "forgetArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_forget",
+    "outputSchema": {
+      "properties": {
+        "forgotten_locally": {
+          "title": "Forgotten Locally",
+          "type": "boolean"
+        },
+        "server_data_deleted": {
+          "title": "Server Data Deleted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "forgotten_locally",
+        "server_data_deleted"
+      ],
+      "title": "ForgetAck",
+      "type": "object"
+    },
+    "title": "Forget conversation"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Report the person's reply to the pending question and get the next one. Without a reply, returns the pending question without consuming a turn. Use exact displayed choice labels; never invent an outcome. For an open question, send the person's words; an outcome alone is refused except refused or asked_no_answer.",
+    "inputSchema": {
+      "properties": {
+        "assistant_text": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assistant Text"
+        },
+        "candidate_rank": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Candidate Rank",
+          "type": "integer"
+        },
+        "choice_labels": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Choice Labels"
+        },
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        },
+        "free_text": {
+          "anyOf": [
+            {
+              "description": "Free text added to the chosen labels, only for a semi-open question.",
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Free Text"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "asked_answered",
+                "asked_no_answer",
+                "refused"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Outcome"
+        },
+        "user_text": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Text"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "title": "next_questionArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_next_question",
+    "outputSchema": {
+      "$defs": {
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "QuestionView": {
+          "description": "One question to ask, as published.",
+          "properties": {
+            "choices": {
+              "description": "Exact labels to send back in choice_labels; empty for an open question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "rank": {
+              "description": "1 is the question to ask first.",
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selection Mode"
+            },
+            "text": {
+              "description": "Published wording: ask it without changing its meaning.",
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "text",
+            "type",
+            "selection_mode",
+            "choices"
+          ],
+          "title": "QuestionView",
+          "type": "object"
+        }
+      },
+      "description": "The conversation as the agent needs it. Every key is always present.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "stop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "title": "Action"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ObjectiveProgress"
+        },
+        "questions": {
+          "description": "Ranked questions; empty when none is left.",
+          "items": {
+            "$ref": "#/$defs/QuestionView"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a read or an update: the session status. Null after a reply.",
+          "title": "Status"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why action is stop; null otherwise.",
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons"
+      ],
+      "title": "BusinessView",
+      "type": "object"
+    },
+    "title": "Next question"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Start or recover a named conversation and get its first (or pending) question. Reusing a name returns its current state, not a new session. Optional `attributes`: visitor attribute values your system already knows (for example the customer type from a CRM); their linked questions are then never asked.",
+    "inputSchema": {
+      "properties": {
+        "attributes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "maxLength": 500,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "description": "Visitor attribute values your system already knows, e.g. {\"Customer type\": \"Business\"}. Key: attribute ID or name. Value: a choice of its linked question (value or label), or a list when it accepts several. Never guess: zelinqa_describe lists them.",
+              "maxProperties": 10,
+              "minProperties": 1,
+              "propertyNames": {
+                "maxLength": 128,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attributes"
+        },
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "title": "startArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_start",
+    "outputSchema": {
+      "$defs": {
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "QuestionView": {
+          "description": "One question to ask, as published.",
+          "properties": {
+            "choices": {
+              "description": "Exact labels to send back in choice_labels; empty for an open question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "rank": {
+              "description": "1 is the question to ask first.",
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selection Mode"
+            },
+            "text": {
+              "description": "Published wording: ask it without changing its meaning.",
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "text",
+            "type",
+            "selection_mode",
+            "choices"
+          ],
+          "title": "QuestionView",
+          "type": "object"
+        }
+      },
+      "description": "The conversation as the agent needs it. Every key is always present.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "stop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "title": "Action"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ObjectiveProgress"
+        },
+        "questions": {
+          "description": "Ranked questions; empty when none is left.",
+          "items": {
+            "$ref": "#/$defs/QuestionView"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a read or an update: the session status. Null after a reply.",
+          "title": "Status"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why action is stop; null otherwise.",
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons"
+      ],
+      "title": "BusinessView",
+      "type": "object"
+    },
+    "title": "Start conversation"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Refresh progress and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+    "inputSchema": {
+      "properties": {
+        "conversation": {
+          "description": "A unique business name for this conversation, not a session ID. No personal data.",
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Conversation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "conversation"
+      ],
+      "title": "statusArguments",
+      "type": "object"
+    },
+    "name": "zelinqa_status",
+    "outputSchema": {
+      "$defs": {
+        "ObjectiveClientOverrideView": {
+          "description": "Objective override currently applied by the client.",
+          "properties": {
+            "status": {
+              "enum": [
+                "achieved",
+                "not_achieved"
+              ],
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ObjectiveClientOverrideView",
+          "type": "object"
+        },
+        "ObjectiveProgress": {
+          "description": "Objective progress, before and after the client override.",
+          "properties": {
+            "client_override": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ObjectiveClientOverrideView"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "computed_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Computed Status"
+            },
+            "effective_status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "not_started",
+                    "in_progress",
+                    "covered",
+                    "blocked"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Effective Status"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "number"
+            }
+          },
+          "required": [
+            "computed_status",
+            "progress",
+            "client_override",
+            "effective_status"
+          ],
+          "title": "ObjectiveProgress",
+          "type": "object"
+        },
+        "QuestionView": {
+          "description": "One question to ask, as published.",
+          "properties": {
+            "choices": {
+              "description": "Exact labels to send back in choice_labels; empty for an open question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Choices",
+              "type": "array"
+            },
+            "rank": {
+              "description": "1 is the question to ask first.",
+              "title": "Rank",
+              "type": "integer"
+            },
+            "selection_mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single",
+                    "multiple"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Selection Mode"
+            },
+            "text": {
+              "description": "Published wording: ask it without changing its meaning.",
+              "title": "Text",
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "open",
+                "single_choice",
+                "multiple_choice",
+                "semi_open"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rank",
+            "text",
+            "type",
+            "selection_mode",
+            "choices"
+          ],
+          "title": "QuestionView",
+          "type": "object"
+        }
+      },
+      "description": "The conversation as the agent needs it. Every key is always present.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask",
+                "stop"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "title": "Action"
+        },
+        "degraded": {
+          "title": "Degraded",
+          "type": "boolean"
+        },
+        "degraded_reasons": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "missing_user_text",
+                  "summary_only_context",
+                  "semantic_service_unavailable",
+                  "unresolved_previous_turn"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Degraded Reasons",
+          "type": "array"
+        },
+        "progress": {
+          "$ref": "#/$defs/ObjectiveProgress"
+        },
+        "questions": {
+          "description": "Ranked questions; empty when none is left.",
+          "items": {
+            "$ref": "#/$defs/QuestionView"
+          },
+          "title": "Questions",
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "completed",
+                "stopped"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "After a read or an update: the session status. Null after a reply.",
+          "title": "Status"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "no_question_available",
+                "max_turns_reached"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why action is stop; null otherwise.",
+          "title": "Stop Reason"
+        },
+        "turn_count": {
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "turns_remaining": {
+          "title": "Turns Remaining",
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "objective_achieved",
+                  "eligibility_exhausted_fallback",
+                  "constraints_relaxed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Warnings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions",
+        "progress",
+        "turn_count",
+        "turns_remaining",
+        "degraded",
+        "action",
+        "stop_reason",
+        "status",
+        "warnings",
+        "degraded_reasons"
+      ],
+      "title": "BusinessView",
+      "type": "object"
+    },
+    "title": "Conversation status"
+  }
+]
