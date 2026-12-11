@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 — Unreleased
+## 1.2.0 — 2026-12-11
 
 - The business view gains `attributes`, the visitor attributes whose value is
   known: `id`, `name`, `values` (choice labels) and `source` (`client` when
