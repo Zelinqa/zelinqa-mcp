@@ -9,6 +9,7 @@ keys out of every string it produces.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -25,6 +26,27 @@ from ._payloads import scrub_secrets
 
 _MAX_DETAILS_CHARS = 2000
 
+# pydantic names the branch of a union it tried (`constrained-str`,
+# `list[constrained-str]`, ...) inside the error location: not a field name.
+_UNION_BRANCH = re.compile(
+    r"^(constrained-)?(str|int|float|bool|list|dict|tuple|set)(\[.*\])?$|^function-|^union\["
+)
+
+
+def _location(loc: tuple[int | str, ...]) -> str:
+    parts: list[str] = []
+    for part in loc:
+        if isinstance(part, str) and _UNION_BRANCH.search(part):
+            continue
+        if part == "[key]":
+            parts.append("key")
+        elif part == "":
+            parts.append('""')
+        else:
+            parts.append(str(part))
+    return ".".join(parts)
+
+
 # The deployed gateway answers 401 for a missing Authorization header and 403
 # with no V1 envelope for a key that is invalid, revoked, expired, or lacking the
 # scope the authorizer requires for the route. Those cases are indistinguishable
@@ -35,6 +57,24 @@ AUTH_HINT = (
 )
 AUTH_MESSAGE = f"unauthorized: {AUTH_HINT}"
 CONFLICT_HINT = "call zelinqa_get_session then retry"
+
+
+class MissingAPIKeyError(RuntimeError):
+    """`ZELINQA_API_KEY` is absent from the server environment."""
+
+
+# Visitor attributes: the host can only correct these by using what the project
+# configures, so the hint says where the valid values come from.
+ATTRIBUTE_HINTS = {
+    "attribute_unknown": (
+        "this project has no attribute with that ID or name; use only attributes "
+        "configured in the project, or omit `attributes`"
+    ),
+    "attribute_value_unknown": (
+        "that value is not a choice of the attribute's linked question; use one of its "
+        "choices (value or label), or omit the attribute"
+    ),
+}
 
 
 def auth_message(error: ZelinqaAPIError) -> str:
@@ -76,8 +116,11 @@ def tool_error_for(error: Exception) -> ToolError:
     if isinstance(error, ZelinqaAPIError):
         parts = [_envelope_message(error)]
         details = _compact_details(getattr(error, "details", None))
-        if getattr(error, "code", None) == "state_version_conflict":
+        code = getattr(error, "code", None)
+        if code == "state_version_conflict":
             parts.append(CONFLICT_HINT)
+        if code in ATTRIBUTE_HINTS:
+            parts.append(ATTRIBUTE_HINTS[code])
         if details:
             parts.append(details)
         return ToolError(" — ".join(parts))
@@ -91,8 +134,10 @@ def tool_error_for(error: Exception) -> ToolError:
 
     if isinstance(error, ValidationError):
         issues = "; ".join(
-            f"{'.'.join(str(part) for part in issue['loc'])}: {issue['msg']}"
-            for issue in error.errors()[:10]
+            dict.fromkeys(
+                f"{_location(issue['loc'])}: {issue['msg']}"
+                for issue in error.errors(include_url=False)[:10]
+            )
         )
         return ToolError(f"invalid_request: the arguments do not satisfy the contract — {issues}")
 

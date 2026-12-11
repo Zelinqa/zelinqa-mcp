@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 from zelinqa.errors import (
+    ZelinqaAPIError,
     ZelinqaAuthenticationError,
     ZelinqaConnectionError,
     ZelinqaInsufficientScopeError,
@@ -33,6 +34,7 @@ EXPECTED_TOOLS = {
     "zelinqa_next",
     "zelinqa_apply_events",
     "zelinqa_get_session",
+    "zelinqa_describe",
     "zelinqa_submit_feedback",
 }
 
@@ -82,16 +84,20 @@ async def test_tool_descriptions_teach_the_turn_protocol(client: FakeRuntimeClie
     async with connect(client) as session:
         listed = await session.list_tools()
 
-    description = next(
-        tool.description or "" for tool in listed.tools if tool.name == "zelinqa_next"
-    )
+        instructions = session.instructions or ""
+
+    tool = next(tool for tool in listed.tools if tool.name == "zelinqa_next")
+    description = tool.description or ""
     assert "no `previous_turn`" in description
-    assert "assistant_text" in description
-    assert "user_text" in description
     assert "structured_answer" in description
-    assert "max_turns_reached" in description
-    assert "objective_achieved" in description
     assert 'action: "stop"' in description
+    # The detail lives in the parameters, which every host loads, and in the guide.
+    previous_turn = tool.input_schema["$defs"]["PreviousTurnInput"]["properties"]
+    assert "Required for an open question" in previous_turn["user_text"]["description"]
+    assert "asked_no_answer and refused need no text" in previous_turn["outcome"]["description"]
+    assert "accepted once" in previous_turn["decision_id"]["description"]
+    assert "max_turns_reached" in instructions
+    assert "objective_achieved" in instructions
 
 
 async def test_create_session_returns_the_contract_state(client: FakeRuntimeClient) -> None:
@@ -754,3 +760,178 @@ async def test_the_client_is_built_once_and_only_on_demand() -> None:
         await call_tool(session, "zelinqa_get_session", session_id=SESSION_ID)
 
     assert len(built) == 1
+
+
+async def test_create_session_forwards_known_visitor_attributes(client: FakeRuntimeClient) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_create_session",
+                client_reference="crm-lead-8844",
+                attributes={"Customer type": "Business", "Interests": ["Law", "Health"]},
+            )
+        )
+
+    sent = client.calls_to("create_session")[0].kwargs
+    assert sent["attributes"] == {"Customer type": "Business", "Interests": ["Law", "Health"]}
+
+
+async def test_create_session_without_attributes_sends_none(client: FakeRuntimeClient) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        structured(await call_tool(session, "zelinqa_create_session"))
+
+    assert client.calls_to("create_session")[0].kwargs["attributes"] is None
+
+
+async def test_apply_events_accepts_attributes_alone(client: FakeRuntimeClient) -> None:
+    client.queue(
+        "apply_events", session_state(versions={**SESSION_NEUVE["versions"], "state_version": 4})
+    )
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_apply_events",
+                session_id=SESSION_ID,
+                state_version=3,
+                client_updates={"attributes": {"Customer type": "Individual"}},
+            )
+        )
+
+    sent = client.calls_to("apply_events")[0].kwargs
+    assert sent["client_updates"] == {"attributes": {"Customer type": "Individual"}}
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        {},
+        {"": "Business"},
+        {"Customer type": ""},
+        {"Customer type": []},
+        {f"attribute_{index}": "value" for index in range(11)},
+    ],
+)
+async def test_invalid_attributes_are_rejected_before_the_api(
+    client: FakeRuntimeClient, attributes: dict
+) -> None:
+    async with connect(client) as session:
+        message = error_text(
+            await call_tool(session, "zelinqa_create_session", attributes=attributes)
+        )
+
+    assert "invalid_request" in message
+    assert "validation error for" not in message
+    assert client.calls_to("create_session") == []
+
+
+@pytest.mark.parametrize(
+    ("code", "hint"),
+    [
+        ("attribute_unknown", "use only attributes configured in the project"),
+        ("attribute_value_unknown", "use one of its choices"),
+    ],
+)
+async def test_attribute_errors_tell_the_host_how_to_fix_them(
+    client: FakeRuntimeClient, code: str, hint: str
+) -> None:
+    client.queue(
+        "create_session",
+        ZelinqaAPIError(
+            "Rejected attribute.",
+            status_code=422,
+            code=code,
+            request_id="req_attr",
+            details={"attribute": "Customer type"},
+        ),
+    )
+
+    async with connect(client) as session:
+        message = error_text(
+            await call_tool(
+                session, "zelinqa_create_session", attributes={"Customer type": "Partner"}
+            )
+        )
+
+    assert code in message
+    assert hint in message
+    assert "request_id=req_attr" in message
+
+
+async def test_feedback_metadata_keeps_integers_and_booleans(client: FakeRuntimeClient) -> None:
+    client.queue("submit_feedback", FEEDBACK_ENREGISTRE)
+
+    async with connect(client) as session:
+        structured(
+            await call_tool(
+                session,
+                "zelinqa_submit_feedback",
+                session_id=SESSION_ID,
+                result="success",
+                metadata={"count": 42, "flag": True, "ratio": 1.5, "ref": "A-12"},
+            )
+        )
+
+    sent = client.calls_to("submit_feedback")[0].kwargs["metadata"]
+    assert type(sent["count"]) is int
+    assert sent["count"] == 42
+    assert sent["flag"] is True
+    assert type(sent["ratio"]) is float
+    assert sent["ref"] == "A-12"
+
+
+async def test_advanced_argument_errors_are_translated(client: FakeRuntimeClient) -> None:
+    async with connect(client) as session:
+        message = error_text(await call_tool(session, "zelinqa_create_session", max_turns=1000))
+
+    assert message.startswith("Error executing tool zelinqa_create_session: invalid_request: ")
+    assert "max_turns: Input should be less than or equal to 100" in message
+    for noise in ("validation error for", "errors.pydantic.dev", "Arguments"):
+        assert noise not in message
+    assert client.calls_to("create_session") == []
+
+
+async def test_results_validate_against_the_published_output_schema(
+    client: FakeRuntimeClient,
+) -> None:
+    client.queue("create_session", SESSION_NEUVE)
+
+    async with connect(client) as session:
+        tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+        result = structured(await call_tool(session, "zelinqa_create_session"))
+
+    published = tools["zelinqa_create_session"].output_schema or {}
+    assert set(result) <= set(published["properties"])
+    assert "state_version" in published["properties"]
+
+
+async def test_advanced_text_block_matches_the_structured_result(
+    client: FakeRuntimeClient,
+) -> None:
+    import json
+
+    from mcp.types import TextContent
+
+    client.queue("create_session", SESSION_NEUVE)
+    async with connect(client) as session:
+        result = await call_tool(session, "zelinqa_create_session")
+
+    text = "".join(block.text for block in result.content if isinstance(block, TextContent))
+    assert json.loads(text) == result.structured_content
+
+
+async def test_advanced_mode_passes_the_full_contract_state(client: FakeRuntimeClient) -> None:
+    # Advanced mode is the full state: fields the API adds later reach the host.
+    client.queue("get_session", {**SESSION_NEUVE, "new_contract_field": "kept"})
+
+    async with connect(client) as session:
+        result = structured(await call_tool(session, "zelinqa_get_session", session_id=SESSION_ID))
+
+    assert result["new_contract_field"] == "kept"
+    assert result["state_version"] == 0

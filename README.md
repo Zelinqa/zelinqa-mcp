@@ -39,10 +39,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Zelinqa/zelinqa-mcp/main/assets/readme/stats-dark.svg">
-  <img src="https://raw.githubusercontent.com/Zelinqa/zelinqa-mcp/main/assets/readme/stats-light.svg" alt="70 percent fewer tokens, measured on 700+ conversations; deterministic: the same state returns the same question and choosing never calls a model; explainable: every question says what it collects and progress is reported per dimension." width="100%">
+  <img src="https://raw.githubusercontent.com/Zelinqa/zelinqa-mcp/main/assets/readme/stats-light.svg" alt="Fewer tokens: the engine chooses the questions, the model no longer generates them; deterministic: the same state returns the same question and choosing never calls a model; explainable: every question says what it collects and progress is reported per dimension." width="100%">
 </picture>
 
-The engine chooses the questions, so the model stops generating them and stops re-asking: fewer tokens for the same dialogue. The choice itself is a selection over your published domain, not a generation: the same state always yields the same question, and each decision carries what the question collects, the progress of every dimension and an explicit stop reason, so a conversation can be audited after the fact. Token figures: internal test bench, September 2026: more than 700 conversations replayed twice with the same assistant, alone then steered by the Zelinqa engine, with simulated respondents replayed identically on both sides. Protocol, figures and limits: [read the test bench report](https://zelinqa.ai/en/blog/banc-essai-moteur-zelinqa). A scientific benchmark with shared data and code is planned before the end of 2026.
+The engine chooses the questions, so the model stops generating them and stops re-asking: fewer tokens for the same dialogue. The choice itself is a selection over your published domain, not a generation: the same state always yields the same question, and each decision carries what the question collects, the progress of every dimension and an explicit stop reason, so a conversation can be audited after the fact.
 
 ## Why
 
@@ -147,21 +147,22 @@ The model calls `zelinqa_start`, asks the returned question in its own words, pa
 ▶ zelinqa_feedback        {"conversation": "lead-42", "result": "success"}
 ```
 
-Calling `zelinqa_next_question` without a reply only redisplays the pending question. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. `zelinqa_adjust` and `zelinqa_add_context` can replace the pending question, for example when the information it asked for is now known: always ask the question they return. The full answering rules are in [docs/operations.md](docs/operations.md).
+Calling `zelinqa_next_question` without a reply only redisplays the pending question. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. When it knows a visitor attribute, for example the customer type, pass it to `zelinqa_start` as `attributes` (`{"Customer type": "Business"}`): its linked question is never asked and only the questions filed under that value, or asked to everyone, can come up. Something useful said outside a question goes to `zelinqa_adjust` as `summary`. `zelinqa_describe` lists the attribute, dimension and information IDs the project accepts. `zelinqa_adjust` can replace the pending question, for example when the information it asked for is now known: always ask the question it returns. The full answering rules are in [docs/operations.md](docs/operations.md).
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
-| `zelinqa_start` | Start or recover a named conversation and return its first or pending question |
+| `zelinqa_start` | Start or recover a named conversation and return its first or pending question; optional visitor `attributes` |
 | `zelinqa_next_question` | Record the person's reply and return the next question; without a reply, redisplay the pending question without a new turn |
-| `zelinqa_add_context` | Add a context summary without asking a question |
-| `zelinqa_adjust` | Apply confirmed data, dimension statuses or an objective override without consuming a turn |
+| `zelinqa_adjust` | Report a context `summary`, confirmed data, visitor attributes, dimension statuses or an objective override without consuming a turn |
+| `zelinqa_describe` | List the visitor attributes and their values, the dimensions and the information the project accepts; read-only, needs the `configuration:read` scope |
 | `zelinqa_status` | Refresh progress and the pending question |
 | `zelinqa_feedback` | Record an observed business result: success, partial or failure |
 | `zelinqa_forget` | Free the local handle; does **not** delete API data |
+| `zelinqa_add_context` | Deprecated: use `zelinqa_adjust` with `summary`; removed in 2.0 |
 
-Results carry question text, ranks, choice labels, objective progress and counters; next-decision results add warnings, the stop reason and degraded-mode reasons. At `max_turns` the result has `action: "stop"` and `stop_reason: "max_turns_reached"`, and later calls return the same stop. Reaching the turn limit is not proof that the objective was achieved.
+Every tool publishes a title, annotations (read-only or not) and an output schema. Results carry question text, ranks, choice labels, objective progress and counters, always with the same keys: next-decision results fill `action`, the stop reason, warnings and degraded-mode reasons; reads and updates fill `status`. At `max_turns` the result has `action: "stop"` and `stop_reason: "max_turns_reached"`, and later calls return the same stop. Reaching the turn limit is not proof that the objective was achieved.
 
 | Also available | Purpose |
 |---|---|
@@ -169,13 +170,13 @@ Results carry question text, ranks, choice labels, objective progress and counte
 | Prompt `zelinqa_integration_check` | User-selected integration test checklist |
 | [Skill `zelinqa`](skills/zelinqa/SKILL.md) | Short workflow for hosts that support skills; copy the directory into your host's skills folder |
 
-`zelinqa-mcp --advanced` swaps the business tools for six low-level ones that expose API identifiers and full state. See [docs/operations.md](docs/operations.md#advanced-mode).
+`zelinqa-mcp --advanced` swaps the business tools for six low-level ones that expose API identifiers and full state, plus `zelinqa_describe`. See [docs/operations.md](docs/operations.md#advanced-mode).
 
 ## Configuration
 
 | Environment variable | Purpose |
 |---|---|
-| `ZELINQA_API_KEY` | Required runtime key, scoped to one published domain |
+| `ZELINQA_API_KEY` | Required runtime key, scoped to one published domain; add the `configuration:read` scope for `zelinqa_describe` |
 | `ZELINQA_BASE_URL` | Default `https://api.zelinqa.ai` |
 | `ZELINQA_TIMEOUT_SECONDS` | Per-attempt timeout, default 30 seconds |
 | `ZELINQA_MAX_RETRIES` | Retry count, default 2 |

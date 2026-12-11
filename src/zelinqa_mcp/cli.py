@@ -39,23 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
             "ZELINQA_BASE_URL, ZELINQA_TIMEOUT_SECONDS and ZELINQA_MAX_RETRIES from the environment."
         ),
     )
-    parser.add_argument(
-        "--transport",
-        choices=TRANSPORTS,
-        default="stdio",
-        help="MCP transport to serve (default: stdio).",
-    )
-    parser.add_argument(
-        "--host",
-        default="127.0.0.1",
-        help="Bind address for --transport streamable-http (default: 127.0.0.1).",
-    )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=8000,
-        help="Port for --transport streamable-http (default: 8000).",
-    )
+    # The HTTP transport stays hidden until it has authentication: the options are
+    # still parsed, so a host configuration passing `--transport stdio` keeps working.
+    parser.add_argument("--transport", choices=TRANSPORTS, default="stdio", help=argparse.SUPPRESS)
+    parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, default=8000, help=argparse.SUPPRESS)
     parser.add_argument(
         "--log-level",
         choices=LOG_LEVELS,

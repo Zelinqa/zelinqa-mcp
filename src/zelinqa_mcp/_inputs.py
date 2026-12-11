@@ -26,7 +26,7 @@ FeedbackResult = Literal["success", "partial", "failure"]
 
 ScalarValue = bool | int | float | str
 DataValue = ScalarValue | list[ScalarValue]
-MetadataValue = str | float | bool | None
+MetadataValue = str | bool | int | float | None
 
 
 class _Input(BaseModel):
@@ -89,23 +89,34 @@ class ConversationMessageInput(_Input):
 
 
 class PreviousTurnInput(_Input):
-    """What the host actually asked and what the user actually answered.
+    """What the host actually asked and what the person actually answered.
 
-    `decision_id`, `question_id` and `outcome` are optional helpers, never
-    identifiers the host should fabricate: when they are absent Zelinqa resolves the
-    candidate that was used from the pending decision, `assistant_text`, the
-    structured answer and the context. Reformulating a question is supported.
+    Reformulating a question is supported. `decision_id`, `question_id` and
+    `outcome` are optional helpers: when absent, Zelinqa resolves them. Never
+    invent them.
     """
 
-    decision_id: Annotated[str | None, Field(default=None, max_length=128)] = None
+    decision_id: Annotated[
+        str | None,
+        Field(
+            default=None,
+            max_length=128,
+            description=(
+                "Optional. If zelinqa_apply_events replaced a decision whose question you "
+                "had already asked, its decision_id is accepted once: the reply goes to that "
+                "question if still a candidate, otherwise it is read as context."
+            ),
+        ),
+    ] = None
     question_id: Annotated[str | None, Field(default=None, max_length=128)] = None
     outcome: Annotated[
         QuestionOutcome | None,
         Field(
             default=None,
             description=(
-                "asked_answered, asked_no_answer or refused. Omit it and Zelinqa infers it; "
-                "a question that was never asked simply has no outcome."
+                "asked_answered, asked_no_answer or refused. Omit it and Zelinqa infers it. "
+                "asked_no_answer and refused need no text; for an open question, any other "
+                "outcome needs the person's words."
             ),
         ),
     ] = None
@@ -123,9 +134,10 @@ class PreviousTurnInput(_Input):
             default=None,
             max_length=8000,
             description=(
-                "The user's verbatim answer. Optional when structured_answer or "
-                "client_updates already carry the information: the turn is then "
-                "understood in reduced mode and flagged in degraded_reasons."
+                "The person's verbatim answer. Required for an open question: "
+                "client_updates or context cannot replace it. Otherwise optional when "
+                "structured_answer or client_updates carry the information; the turn is "
+                "then flagged in degraded_reasons."
             ),
         ),
     ] = None
@@ -253,6 +265,25 @@ class ObjectiveUpdateInput(_Input):
         return self
 
 
+VisitorAttributeChoice = Annotated[str, Field(min_length=1, max_length=500)]
+
+VISITOR_ATTRIBUTES_DESCRIPTION = (
+    'Visitor attribute values your system already knows, e.g. {"Customer type": '
+    '"Business"}. Key: attribute ID or name. Value: a choice of its linked question '
+    "(value or label), or a list when it accepts several. Never guess: zelinqa_describe "
+    "lists them."
+)
+
+VisitorAttributes = Annotated[
+    dict[
+        Annotated[str, Field(min_length=1, max_length=128)],
+        VisitorAttributeChoice
+        | Annotated[list[VisitorAttributeChoice], Field(min_length=1, max_length=50)],
+    ],
+    Field(min_length=1, max_length=10, description=VISITOR_ATTRIBUTES_DESCRIPTION),
+]
+
+
 class ClientUpdatesInput(_Input):
     """Explicit updates from the calling system. They win over inference."""
 
@@ -261,11 +292,17 @@ class ClientUpdatesInput(_Input):
         list[DimensionUpdateInput] | None, Field(default=None, max_length=100)
     ] = None
     objective: ObjectiveUpdateInput | None = None
+    attributes: VisitorAttributes | None = None
 
     @model_validator(mode="after")
     def _require_one_field(self) -> Self:
-        if self.data is None and self.dimensions is None and self.objective is None:
-            raise ValueError("client_updates must carry data, dimensions or objective")
+        if (
+            self.data is None
+            and self.dimensions is None
+            and self.objective is None
+            and self.attributes is None
+        ):
+            raise ValueError("client_updates must carry data, dimensions, objective or attributes")
         return self
 
 
