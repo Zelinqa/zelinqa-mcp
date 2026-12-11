@@ -796,6 +796,7 @@ async def test_the_view_has_the_same_keys_after_a_reply_an_update_and_a_read():
         "status",
         "warnings",
         "degraded_reasons",
+        "attributes",
     }
     assert set(after_reply) == set(after_update) == set(after_read) == keys
     assert after_reply["action"] == "ask"
@@ -956,3 +957,53 @@ async def test_a_blank_reply_is_refused_before_the_api():
     assert "requires user_text" in message
     assert len(fake.calls_to("next")) == 1
     assert again["questions"]
+
+
+KNOWN_ATTRIBUTE = {
+    "id": "attr_type_client",
+    "name": "Customer type",
+    "values": ["Business"],
+    "source": "client",
+}
+
+
+def state_with_attributes(*attributes):
+    state = updated_state()
+    state["attributes"] = list(attributes)
+    return state
+
+
+async def test_status_shows_the_visitor_attributes_already_known():
+    fake = fixture_client().queue("get_session", state_with_attributes(KNOWN_ATTRIBUTE))
+    async with Client(build_server(lambda: fake)) as client:
+        started = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        status = structured(await client.call_tool("zelinqa_status", {"conversation": "demo"}))
+
+    # A reply does not return the attributes: null, never a stale list.
+    assert started["attributes"] is None
+    assert status["attributes"] == [KNOWN_ATTRIBUTE]
+
+
+async def test_an_update_returns_the_attributes_it_set():
+    inferred = {**KNOWN_ATTRIBUTE, "id": "attr_size", "name": "Size", "values": ["SME"]}
+    inferred["source"] = "inferred"
+    fake = fixture_client().queue("apply_events", state_with_attributes(KNOWN_ATTRIBUTE, inferred))
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        updated = structured(
+            await client.call_tool(
+                "zelinqa_adjust",
+                {"conversation": "demo", "attributes": {"Customer type": "Business"}},
+            )
+        )
+
+    assert updated["attributes"] == [KNOWN_ATTRIBUTE, inferred]
+
+
+async def test_no_known_attribute_is_an_empty_list_after_a_read():
+    fake = fixture_client().queue("get_session", updated_state())
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        status = structured(await client.call_tool("zelinqa_status", {"conversation": "demo"}))
+
+    assert status["attributes"] == []

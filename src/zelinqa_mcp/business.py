@@ -134,6 +134,17 @@ class QuestionView(BaseModel):
     )
 
 
+class KnownAttribute(BaseModel):
+    """A visitor attribute whose value is known."""
+
+    id: str
+    name: str
+    values: list[str] = Field(description="Choice labels of the attribute's linked question.")
+    source: Literal["client", "inferred"] | str = Field(
+        description="client: given by your system; inferred: taken from the conversation."
+    )
+
+
 class BusinessView(BaseModel):
     """The conversation as the agent needs it. Every key is always present."""
 
@@ -151,6 +162,12 @@ class BusinessView(BaseModel):
     )
     warnings: list[WarningCode]
     degraded_reasons: list[DegradedReason]
+    attributes: list[KnownAttribute] | None = Field(
+        description=(
+            "Visitor attributes whose value is known, after a read or an update. "
+            "Null after a reply: call zelinqa_status to read them."
+        )
+    )
 
 
 class FeedbackAck(BaseModel):
@@ -194,8 +211,8 @@ Also available, none consumes a turn
   that value, or asked to everyone, can come up.
 - zelinqa_describe: the attribute, dimension and information IDs this project
   accepts. Use only those; never guess an ID.
-- zelinqa_status: the pending question and progress, to resynchronise after
-  an error or a conflict.
+- zelinqa_status: the pending question, progress and the visitor attributes
+  already known, to resynchronise after an error or a conflict.
 - zelinqa_forget: free this process's memory; server data is kept.
 
 zelinqa_adjust can replace the pending question, for example when the
@@ -258,6 +275,8 @@ def business_view(response: NextResponse | SessionStateResponse) -> BusinessView
             "status": None,
             "warnings": list(response.warnings),
             "degraded_reasons": list(response.degraded_reasons),
+            # /next does not return the attributes: null, never a stale list.
+            "attributes": None,
         }
     else:
         # After a read or an update: the session status, no decision outcome.
@@ -268,6 +287,15 @@ def business_view(response: NextResponse | SessionStateResponse) -> BusinessView
             "status": response.status,
             "warnings": [],
             "degraded_reasons": [],
+            "attributes": [
+                KnownAttribute(
+                    id=attribute.id,
+                    name=scrub_secrets(attribute.name),
+                    values=[scrub_secrets(value) for value in attribute.values],
+                    source=attribute.source,
+                )
+                for attribute in response.attributes
+            ],
         }
     candidates = pending.candidates if pending else []
     return BusinessView(
@@ -597,7 +625,7 @@ def build_business_server(
     @server.tool(
         name="zelinqa_status",
         title="Conversation status",
-        description="Refresh progress and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+        description="Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
         annotations=READ_ONLY,
     )
     async def status(conversation: Conversation) -> BusinessView:

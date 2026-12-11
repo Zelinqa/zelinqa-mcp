@@ -7,7 +7,7 @@ Python SDK ``zelinqa``, which talks to the public REST API at
 
 from __future__ import annotations
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = ["__version__", "build_server"]
 

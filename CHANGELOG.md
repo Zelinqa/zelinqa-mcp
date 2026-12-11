@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.0 — 2026-12-11
+
+- The business view gains `attributes`, the visitor attributes whose value is
+  known: `id`, `name`, `values` (choice labels) and `source` (`client` when
+  your system gave the latest value, `inferred` when Zelinqa took it from the
+  conversation). `zelinqa_status`, `zelinqa_start` on an existing conversation
+  and `zelinqa_adjust` return them; after a reply (`zelinqa_next_question`),
+  `attributes` is `null`. In advanced mode, the session state returned by
+  `zelinqa_create_session`, `zelinqa_resume_session`, `zelinqa_get_session` and
+  `zelinqa_apply_events` carries the same `attributes`.
+- Require `zelinqa>=1.2.0,<2`, the SDK version that reads them.
+
 ## 1.1.0 — 2026-12-11
 
 ### Added

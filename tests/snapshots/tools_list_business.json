@@ -34,6 +34,51 @@
     "name": "zelinqa_add_context",
     "outputSchema": {
       "$defs": {
+        "KnownAttribute": {
+          "description": "A visitor attribute whose value is known.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "client: given by your system; inferred: taken from the conversation.",
+              "title": "Source"
+            },
+            "values": {
+              "description": "Choice labels of the attribute's linked question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "KnownAttribute",
+          "type": "object"
+        },
         "ObjectiveClientOverrideView": {
           "description": "Objective override currently applied by the client.",
           "properties": {
@@ -202,6 +247,21 @@
           "description": "After a reply: ask or stop. Null after a read or an update.",
           "title": "Action"
         },
+        "attributes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownAttribute"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visitor attributes whose value is known, after a read or an update. Null after a reply: call zelinqa_status to read them.",
+          "title": "Attributes"
+        },
         "degraded": {
           "title": "Degraded",
           "type": "boolean"
@@ -314,7 +374,8 @@
         "stop_reason",
         "status",
         "warnings",
-        "degraded_reasons"
+        "degraded_reasons",
+        "attributes"
       ],
       "title": "BusinessView",
       "type": "object"
@@ -549,6 +610,51 @@
     "name": "zelinqa_adjust",
     "outputSchema": {
       "$defs": {
+        "KnownAttribute": {
+          "description": "A visitor attribute whose value is known.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "client: given by your system; inferred: taken from the conversation.",
+              "title": "Source"
+            },
+            "values": {
+              "description": "Choice labels of the attribute's linked question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "KnownAttribute",
+          "type": "object"
+        },
         "ObjectiveClientOverrideView": {
           "description": "Objective override currently applied by the client.",
           "properties": {
@@ -717,6 +823,21 @@
           "description": "After a reply: ask or stop. Null after a read or an update.",
           "title": "Action"
         },
+        "attributes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownAttribute"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visitor attributes whose value is known, after a read or an update. Null after a reply: call zelinqa_status to read them.",
+          "title": "Attributes"
+        },
         "degraded": {
           "title": "Degraded",
           "type": "boolean"
@@ -829,7 +950,8 @@
         "stop_reason",
         "status",
         "warnings",
-        "degraded_reasons"
+        "degraded_reasons",
+        "attributes"
       ],
       "title": "BusinessView",
       "type": "object"
@@ -1205,6 +1327,51 @@
     "name": "zelinqa_next_question",
     "outputSchema": {
       "$defs": {
+        "KnownAttribute": {
+          "description": "A visitor attribute whose value is known.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "client: given by your system; inferred: taken from the conversation.",
+              "title": "Source"
+            },
+            "values": {
+              "description": "Choice labels of the attribute's linked question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "KnownAttribute",
+          "type": "object"
+        },
         "ObjectiveClientOverrideView": {
           "description": "Objective override currently applied by the client.",
           "properties": {
@@ -1373,6 +1540,21 @@
           "description": "After a reply: ask or stop. Null after a read or an update.",
           "title": "Action"
         },
+        "attributes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownAttribute"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visitor attributes whose value is known, after a read or an update. Null after a reply: call zelinqa_status to read them.",
+          "title": "Attributes"
+        },
         "degraded": {
           "title": "Degraded",
           "type": "boolean"
@@ -1485,7 +1667,8 @@
         "stop_reason",
         "status",
         "warnings",
-        "degraded_reasons"
+        "degraded_reasons",
+        "attributes"
       ],
       "title": "BusinessView",
       "type": "object"
@@ -1557,6 +1740,51 @@
     "name": "zelinqa_start",
     "outputSchema": {
       "$defs": {
+        "KnownAttribute": {
+          "description": "A visitor attribute whose value is known.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "client: given by your system; inferred: taken from the conversation.",
+              "title": "Source"
+            },
+            "values": {
+              "description": "Choice labels of the attribute's linked question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "KnownAttribute",
+          "type": "object"
+        },
         "ObjectiveClientOverrideView": {
           "description": "Objective override currently applied by the client.",
           "properties": {
@@ -1725,6 +1953,21 @@
           "description": "After a reply: ask or stop. Null after a read or an update.",
           "title": "Action"
         },
+        "attributes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownAttribute"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visitor attributes whose value is known, after a read or an update. Null after a reply: call zelinqa_status to read them.",
+          "title": "Attributes"
+        },
         "degraded": {
           "title": "Degraded",
           "type": "boolean"
@@ -1837,7 +2080,8 @@
         "stop_reason",
         "status",
         "warnings",
-        "degraded_reasons"
+        "degraded_reasons",
+        "attributes"
       ],
       "title": "BusinessView",
       "type": "object"
@@ -1850,7 +2094,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Refresh progress and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+    "description": "Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
     "inputSchema": {
       "properties": {
         "conversation": {
@@ -1870,6 +2114,51 @@
     "name": "zelinqa_status",
     "outputSchema": {
       "$defs": {
+        "KnownAttribute": {
+          "description": "A visitor attribute whose value is known.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "description": "client: given by your system; inferred: taken from the conversation.",
+              "title": "Source"
+            },
+            "values": {
+              "description": "Choice labels of the attribute's linked question.",
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "KnownAttribute",
+          "type": "object"
+        },
         "ObjectiveClientOverrideView": {
           "description": "Objective override currently applied by the client.",
           "properties": {
@@ -2038,6 +2327,21 @@
           "description": "After a reply: ask or stop. Null after a read or an update.",
           "title": "Action"
         },
+        "attributes": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/KnownAttribute"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Visitor attributes whose value is known, after a read or an update. Null after a reply: call zelinqa_status to read them.",
+          "title": "Attributes"
+        },
         "degraded": {
           "title": "Degraded",
           "type": "boolean"
@@ -2150,7 +2454,8 @@
         "stop_reason",
         "status",
         "warnings",
-        "degraded_reasons"
+        "degraded_reasons",
+        "attributes"
       ],
       "title": "BusinessView",
       "type": "object"
