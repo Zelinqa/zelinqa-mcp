@@ -26,8 +26,8 @@ from ._payloads import scrub_secrets
 
 DESCRIBE_DESCRIPTION = (
     "Read what this project lets you pass to Zelinqa: visitor attributes with their "
-    "allowed values, dimension IDs and names, and information IDs and labels for "
-    "zelinqa_adjust. Reads the published configuration, never the draft. Read-only. "
+    "allowed values, dimension IDs and names, and information IDs and labels for data "
+    "updates. Reads the published configuration, never the draft. Read-only. "
     "Needs an API key with the configuration:read scope."
 )
 
