@@ -909,3 +909,18 @@ async def test_results_validate_against_the_published_output_schema(
     published = tools["zelinqa_create_session"].output_schema or {}
     assert set(result) <= set(published["properties"])
     assert "state_version" in published["properties"]
+
+
+async def test_advanced_text_block_matches_the_structured_result(
+    client: FakeRuntimeClient,
+) -> None:
+    import json
+
+    from mcp.types import TextContent
+
+    client.queue("create_session", SESSION_NEUVE)
+    async with connect(client) as session:
+        result = await call_tool(session, "zelinqa_create_session")
+
+    text = "".join(block.text for block in result.content if isinstance(block, TextContent))
+    assert json.loads(text) == result.structured_content

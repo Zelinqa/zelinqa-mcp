@@ -905,3 +905,14 @@ async def test_argument_errors_read_like_every_other_tool_error(tool, arguments,
     assert expected in message
     for noise in PYDANTIC_NOISE:
         assert noise not in message
+
+
+async def test_the_text_block_carries_the_same_json_as_the_structured_result():
+    from mcp.types import TextContent
+
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        result = await client.call_tool("zelinqa_start", {"conversation": "demo"})
+
+    text = "".join(block.text for block in result.content if isinstance(block, TextContent))
+    assert json.loads(text) == result.structured_content

@@ -205,3 +205,46 @@ async def test_the_configuration_client_is_closed_with_the_server() -> None:
         structured(await client.call_tool("zelinqa_describe", {}))
 
     assert configuration.closed is True
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        # The service's own scope check: a V1 envelope.
+        {
+            "status": 403,
+            "json": {
+                "code": "insufficient_scope",
+                "message": "This key lacks configuration:read.",
+                "request_id": "req_scope",
+            },
+        },
+        # The gateway authorizer: a bare 403 without envelope.
+        {"status": 403, "json": {"message": "Forbidden"}},
+    ],
+)
+async def test_the_real_sdk_403_is_explained(response: dict[str, Any]) -> None:
+    import httpx
+    from zelinqa import AsyncZelinqaConfigurationClient
+
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(response["status"], json=response["json"])
+
+    def factory() -> AsyncZelinqaConfigurationClient:
+        return AsyncZelinqaConfigurationClient(
+            api_key="test-key-not-real",
+            base_url="https://api.example.test",
+            max_retries=0,
+            transport=httpx.MockTransport(handler),
+        )
+
+    server = build_server(FakeRuntimeClient, configuration_factory=factory)
+    async with Client(server) as client:
+        message = error_text(await client.call_tool("zelinqa_describe", {}))
+
+    assert "add the configuration:read scope to this API key" in message
+    assert "test-key-not-real" not in message
+    assert seen[0].url.params["state"] == "published"
