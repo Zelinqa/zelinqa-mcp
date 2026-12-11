@@ -15,7 +15,7 @@ de question et de décision ainsi que la version de l'état.
 | `zelinqa_next_question` | Envoyer la réponse et obtenir la suite ; sans réponse, réafficher la question en attente sans consommer de tour |
 | `zelinqa_adjust` | Transmettre un résumé de contexte (`summary`), des données confirmées, des attributs du visiteur ou des statuts sans consommer de tour |
 | `zelinqa_describe` | Lister les attributs du visiteur et leurs valeurs, les dimensions et les informations du projet ; lecture seule, scope `configuration:read` requis |
-| `zelinqa_status` | Relire la progression et la question en attente |
+| `zelinqa_status` | Relire la progression, les attributs du visiteur déjà connus et la question en attente |
 | `zelinqa_feedback` | Enregistrer le résultat métier observé |
 | `zelinqa_forget` | Libérer la mémoire locale, sans supprimer les données serveur |
 | `zelinqa_add_context` | Obsolète : utiliser `zelinqa_adjust` avec `summary` ; retiré en 2.0 |

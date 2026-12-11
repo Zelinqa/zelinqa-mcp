@@ -935,3 +935,15 @@ async def test_advanced_mode_passes_the_full_contract_state(client: FakeRuntimeC
 
     assert result["new_contract_field"] == "kept"
     assert result["state_version"] == 0
+
+
+async def test_advanced_session_state_carries_the_known_attributes(
+    client: FakeRuntimeClient,
+) -> None:
+    known = {"id": "attr_type", "name": "Customer type", "values": ["Business"], "source": "client"}
+    client.queue("get_session", {**SESSION_NEUVE, "attributes": [known]})
+
+    async with connect(client) as session:
+        result = structured(await call_tool(session, "zelinqa_get_session", session_id=SESSION_ID))
+
+    assert result["attributes"] == [known]

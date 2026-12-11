@@ -1,6 +1,6 @@
 [project]
 name = "zelinqa-mcp"
-version = "1.1.0"
+version = "1.2.0"
 description = "Official MCP server for the Zelinqa API"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,7 +19,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "zelinqa>=1.1.0,<2",
+    "zelinqa>=1.2.0,<2",
     # mcp 2.x: the server class is mcp.server.mcpserver.MCPServer and host/port are
     # transport options of run(). The major bound is deliberate.
     "mcp>=2.3,<3",

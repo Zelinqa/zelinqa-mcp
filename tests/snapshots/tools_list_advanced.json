@@ -970,6 +970,50 @@
           "title": "QuestionOutcomeRecord",
           "type": "object"
         },
+        "SessionAttribute": {
+          "additionalProperties": true,
+          "description": "A visitor attribute whose value is known, for example ``Customer type: Business``.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            },
+            "values": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "SessionAttribute",
+          "type": "object"
+        },
         "VersionInfo": {
           "additionalProperties": true,
           "description": "Versions carried by every session response.",
@@ -999,6 +1043,13 @@
       "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/SessionAttribute"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
         "client_reference": {
           "anyOf": [
             {
@@ -1833,6 +1884,50 @@
           "title": "QuestionOutcomeRecord",
           "type": "object"
         },
+        "SessionAttribute": {
+          "additionalProperties": true,
+          "description": "A visitor attribute whose value is known, for example ``Customer type: Business``.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            },
+            "values": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "SessionAttribute",
+          "type": "object"
+        },
         "VersionInfo": {
           "additionalProperties": true,
           "description": "Versions carried by every session response.",
@@ -1862,6 +1957,13 @@
       "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/SessionAttribute"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
         "client_reference": {
           "anyOf": [
             {
@@ -2644,6 +2746,50 @@
           "title": "QuestionOutcomeRecord",
           "type": "object"
         },
+        "SessionAttribute": {
+          "additionalProperties": true,
+          "description": "A visitor attribute whose value is known, for example ``Customer type: Business``.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            },
+            "values": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "SessionAttribute",
+          "type": "object"
+        },
         "VersionInfo": {
           "additionalProperties": true,
           "description": "Versions carried by every session response.",
@@ -2673,6 +2819,13 @@
       "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/SessionAttribute"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
         "client_reference": {
           "anyOf": [
             {
@@ -4527,6 +4680,50 @@
           "title": "QuestionOutcomeRecord",
           "type": "object"
         },
+        "SessionAttribute": {
+          "additionalProperties": true,
+          "description": "A visitor attribute whose value is known, for example ``Customer type: Business``.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "client",
+                    "inferred"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Source"
+            },
+            "values": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Values",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "values",
+            "source"
+          ],
+          "title": "SessionAttribute",
+          "type": "object"
+        },
         "VersionInfo": {
           "additionalProperties": true,
           "description": "Versions carried by every session response.",
@@ -4556,6 +4753,13 @@
       "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/SessionAttribute"
+          },
+          "title": "Attributes",
+          "type": "array"
+        },
         "client_reference": {
           "anyOf": [
             {

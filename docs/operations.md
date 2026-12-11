@@ -67,8 +67,10 @@ question currently pending.
 Results include question text, ranks, choice labels, objective progress and
 counters, always under the same keys. Next-decision results fill `action`, the
 stop reason, warnings and degraded-mode reasons; reads and updates fill
-`status` and leave the others null or empty. Every tool publishes this shape
-as its output schema. The full target and ID maps are deliberately absent.
+`status` and leave the others null or empty. Reads and updates also fill
+`attributes`, the visitor attributes whose value is known (`id`, `name`,
+`values`, `source`: `client` or `inferred`); after a reply it is null. Every
+tool publishes this shape as its output schema. The full target and ID maps are deliberately absent.
 
 At `max_turns`, the result has `action: "stop"` and
 `stop_reason: "max_turns_reached"`, and later calls return the same stop.

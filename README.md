@@ -157,7 +157,7 @@ Calling `zelinqa_next_question` without a reply only redisplays the pending ques
 | `zelinqa_next_question` | Record the person's reply and return the next question; without a reply, redisplay the pending question without a new turn |
 | `zelinqa_adjust` | Report a context `summary`, confirmed data, visitor attributes, dimension statuses or an objective override without consuming a turn |
 | `zelinqa_describe` | List the visitor attributes and their values, the dimensions and the information the project accepts; read-only, needs the `configuration:read` scope |
-| `zelinqa_status` | Refresh progress and the pending question |
+| `zelinqa_status` | Refresh progress, the visitor attributes already known and the pending question |
 | `zelinqa_feedback` | Record an observed business result: success, partial or failure |
 | `zelinqa_forget` | Free the local handle; does **not** delete API data |
 | `zelinqa_add_context` | Deprecated: use `zelinqa_adjust` with `summary`; removed in 2.0 |
