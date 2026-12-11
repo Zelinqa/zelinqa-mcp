@@ -916,3 +916,43 @@ async def test_the_text_block_carries_the_same_json_as_the_structured_result():
 
     text = "".join(block.text for block in result.content if isinstance(block, TextContent))
     assert json.loads(text) == result.structured_content
+
+
+async def test_the_business_view_never_passes_unknown_api_fields():
+    decision = copy.deepcopy(DECISION_NORMALE)
+    decision["internal_trace"] = "x"
+    decision["progress"]["objective"]["internal_score"] = 0.42
+    decision["candidates"][0]["internal_weight"] = 3
+    fake = FakeRuntimeClient().queue("create_session", SESSION_NEUVE).queue("next", decision)
+    async with Client(build_server(lambda: fake)) as client:
+        result = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+
+    rendered = json.dumps(result)
+    for unknown in ("internal_trace", "internal_score", "internal_weight"):
+        assert unknown not in rendered
+    assert set(result["progress"]) == {
+        "computed_status",
+        "progress",
+        "client_override",
+        "effective_status",
+    }
+
+
+async def test_a_blank_reply_is_refused_before_the_api():
+    fake = fixture_client()
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        message = error_text(
+            await client.call_tool(
+                "zelinqa_next_question", {"conversation": "demo", "user_text": "   "}
+            )
+        )
+        # Nothing was sent: the conversation goes on without zelinqa_status.
+        again = structured(
+            await client.call_tool("zelinqa_next_question", {"conversation": "demo"})
+        )
+
+    assert message.startswith("Error executing tool zelinqa_next_question: invalid_request: ")
+    assert "requires user_text" in message
+    assert len(fake.calls_to("next")) == 1
+    assert again["questions"]

@@ -10,6 +10,7 @@ import os
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Any, Literal, cast
 
 import anyio
@@ -25,7 +26,8 @@ from zelinqa.errors import (
 from zelinqa.models import (
     FeedbackResult,
     NextResponse,
-    ObjectiveProgress,
+    ObjectiveOverrideValue,
+    ProgressStatus,
     QuestionOutcome,
     SessionStateResponse,
 )
@@ -100,6 +102,24 @@ class DimensionAdjustment(BaseModel):
 
     id: Annotated[str, Field(min_length=1, max_length=128)]
     status: Literal["achieved", "not_achieved", "excluded"]
+
+
+# The SDK's response models keep unknown API fields. The business view is an
+# allowlist, so its progress block has its own models, which drop them.
+class ObjectiveClientOverrideView(BaseModel):
+    """Objective override currently applied by the client."""
+
+    status: ObjectiveOverrideValue
+    updated_at: datetime | None = None
+
+
+class ObjectiveProgress(BaseModel):
+    """Objective progress, before and after the client override."""
+
+    computed_status: ProgressStatus
+    progress: float
+    client_override: ObjectiveClientOverrideView | None
+    effective_status: ProgressStatus
 
 
 class QuestionView(BaseModel):
@@ -261,7 +281,7 @@ def business_view(response: NextResponse | SessionStateResponse) -> BusinessView
             )
             for c in candidates
         ],
-        progress=response.progress.objective,
+        progress=ObjectiveProgress.model_validate(response.progress.objective.model_dump()),
         turn_count=response.turn_count,
         turns_remaining=response.turns_remaining,
         degraded=response.degraded,

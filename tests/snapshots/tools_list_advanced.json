@@ -469,6 +469,7 @@
     "outputSchema": {
       "$defs": {
         "Candidate": {
+          "additionalProperties": true,
           "description": "A proposed question. ``rank`` 1 is the most relevant.",
           "properties": {
             "choices": {
@@ -536,6 +537,7 @@
           "type": "object"
         },
         "CandidateChoice": {
+          "additionalProperties": true,
           "description": "One published choice of a proposed question.",
           "properties": {
             "choice_id": {
@@ -555,6 +557,7 @@
           "type": "object"
         },
         "DimensionClientOverrideView": {
+          "additionalProperties": true,
           "description": "Dimension override currently applied by the client.",
           "properties": {
             "status": {
@@ -594,6 +597,7 @@
           "type": "object"
         },
         "DimensionProgress": {
+          "additionalProperties": true,
           "description": "Dimension progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -676,6 +680,7 @@
           "type": "object"
         },
         "ObjectiveClientOverrideView": {
+          "additionalProperties": true,
           "description": "Objective override currently applied by the client.",
           "properties": {
             "status": {
@@ -707,6 +712,7 @@
           "type": "object"
         },
         "ObjectiveProgress": {
+          "additionalProperties": true,
           "description": "Objective progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -768,6 +774,7 @@
           "type": "object"
         },
         "PendingDecisionView": {
+          "additionalProperties": true,
           "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
           "properties": {
             "candidates": {
@@ -790,6 +797,7 @@
           "type": "object"
         },
         "ProgressView": {
+          "additionalProperties": true,
           "description": "Objective and dimension progress of a session.",
           "properties": {
             "dimensions": {
@@ -811,6 +819,7 @@
           "type": "object"
         },
         "PublicQuestionState": {
+          "additionalProperties": true,
           "description": "Everything the session knows about the questions already asked.",
           "properties": {
             "outcomes": {
@@ -828,6 +837,7 @@
           "type": "object"
         },
         "PublicTargetState": {
+          "additionalProperties": true,
           "description": "Public view of a target. ``coverage`` measures progress, never success.",
           "properties": {
             "coverage": {
@@ -883,6 +893,7 @@
           "type": "object"
         },
         "QuestionOutcomeRecord": {
+          "additionalProperties": true,
           "description": "Outcome of a question that was actually asked.",
           "properties": {
             "decision_id": {
@@ -960,6 +971,7 @@
           "type": "object"
         },
         "VersionInfo": {
+          "additionalProperties": true,
           "description": "Versions carried by every session response.",
           "properties": {
             "api_version": {
@@ -984,6 +996,7 @@
           "type": "object"
         }
       },
+      "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
         "client_reference": {
@@ -1319,6 +1332,7 @@
     "outputSchema": {
       "$defs": {
         "Candidate": {
+          "additionalProperties": true,
           "description": "A proposed question. ``rank`` 1 is the most relevant.",
           "properties": {
             "choices": {
@@ -1386,6 +1400,7 @@
           "type": "object"
         },
         "CandidateChoice": {
+          "additionalProperties": true,
           "description": "One published choice of a proposed question.",
           "properties": {
             "choice_id": {
@@ -1405,6 +1420,7 @@
           "type": "object"
         },
         "DimensionClientOverrideView": {
+          "additionalProperties": true,
           "description": "Dimension override currently applied by the client.",
           "properties": {
             "status": {
@@ -1444,6 +1460,7 @@
           "type": "object"
         },
         "DimensionProgress": {
+          "additionalProperties": true,
           "description": "Dimension progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -1526,6 +1543,7 @@
           "type": "object"
         },
         "ObjectiveClientOverrideView": {
+          "additionalProperties": true,
           "description": "Objective override currently applied by the client.",
           "properties": {
             "status": {
@@ -1557,6 +1575,7 @@
           "type": "object"
         },
         "ObjectiveProgress": {
+          "additionalProperties": true,
           "description": "Objective progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -1618,6 +1637,7 @@
           "type": "object"
         },
         "PendingDecisionView": {
+          "additionalProperties": true,
           "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
           "properties": {
             "candidates": {
@@ -1640,6 +1660,7 @@
           "type": "object"
         },
         "ProgressView": {
+          "additionalProperties": true,
           "description": "Objective and dimension progress of a session.",
           "properties": {
             "dimensions": {
@@ -1661,6 +1682,7 @@
           "type": "object"
         },
         "PublicQuestionState": {
+          "additionalProperties": true,
           "description": "Everything the session knows about the questions already asked.",
           "properties": {
             "outcomes": {
@@ -1678,6 +1700,7 @@
           "type": "object"
         },
         "PublicTargetState": {
+          "additionalProperties": true,
           "description": "Public view of a target. ``coverage`` measures progress, never success.",
           "properties": {
             "coverage": {
@@ -1733,6 +1756,7 @@
           "type": "object"
         },
         "QuestionOutcomeRecord": {
+          "additionalProperties": true,
           "description": "Outcome of a question that was actually asked.",
           "properties": {
             "decision_id": {
@@ -1810,6 +1834,7 @@
           "type": "object"
         },
         "VersionInfo": {
+          "additionalProperties": true,
           "description": "Versions carried by every session response.",
           "properties": {
             "api_version": {
@@ -1834,6 +1859,7 @@
           "type": "object"
         }
       },
+      "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
         "client_reference": {
@@ -2117,6 +2143,7 @@
     "outputSchema": {
       "$defs": {
         "Candidate": {
+          "additionalProperties": true,
           "description": "A proposed question. ``rank`` 1 is the most relevant.",
           "properties": {
             "choices": {
@@ -2184,6 +2211,7 @@
           "type": "object"
         },
         "CandidateChoice": {
+          "additionalProperties": true,
           "description": "One published choice of a proposed question.",
           "properties": {
             "choice_id": {
@@ -2203,6 +2231,7 @@
           "type": "object"
         },
         "DimensionClientOverrideView": {
+          "additionalProperties": true,
           "description": "Dimension override currently applied by the client.",
           "properties": {
             "status": {
@@ -2242,6 +2271,7 @@
           "type": "object"
         },
         "DimensionProgress": {
+          "additionalProperties": true,
           "description": "Dimension progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -2324,6 +2354,7 @@
           "type": "object"
         },
         "ObjectiveClientOverrideView": {
+          "additionalProperties": true,
           "description": "Objective override currently applied by the client.",
           "properties": {
             "status": {
@@ -2355,6 +2386,7 @@
           "type": "object"
         },
         "ObjectiveProgress": {
+          "additionalProperties": true,
           "description": "Objective progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -2416,6 +2448,7 @@
           "type": "object"
         },
         "PendingDecisionView": {
+          "additionalProperties": true,
           "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
           "properties": {
             "candidates": {
@@ -2438,6 +2471,7 @@
           "type": "object"
         },
         "ProgressView": {
+          "additionalProperties": true,
           "description": "Objective and dimension progress of a session.",
           "properties": {
             "dimensions": {
@@ -2459,6 +2493,7 @@
           "type": "object"
         },
         "PublicQuestionState": {
+          "additionalProperties": true,
           "description": "Everything the session knows about the questions already asked.",
           "properties": {
             "outcomes": {
@@ -2476,6 +2511,7 @@
           "type": "object"
         },
         "PublicTargetState": {
+          "additionalProperties": true,
           "description": "Public view of a target. ``coverage`` measures progress, never success.",
           "properties": {
             "coverage": {
@@ -2531,6 +2567,7 @@
           "type": "object"
         },
         "QuestionOutcomeRecord": {
+          "additionalProperties": true,
           "description": "Outcome of a question that was actually asked.",
           "properties": {
             "decision_id": {
@@ -2608,6 +2645,7 @@
           "type": "object"
         },
         "VersionInfo": {
+          "additionalProperties": true,
           "description": "Versions carried by every session response.",
           "properties": {
             "api_version": {
@@ -2632,6 +2670,7 @@
           "type": "object"
         }
       },
+      "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
         "client_reference": {
@@ -3464,6 +3503,7 @@
     "outputSchema": {
       "$defs": {
         "Candidate": {
+          "additionalProperties": true,
           "description": "A proposed question. ``rank`` 1 is the most relevant.",
           "properties": {
             "choices": {
@@ -3531,6 +3571,7 @@
           "type": "object"
         },
         "CandidateChoice": {
+          "additionalProperties": true,
           "description": "One published choice of a proposed question.",
           "properties": {
             "choice_id": {
@@ -3550,6 +3591,7 @@
           "type": "object"
         },
         "DimensionClientOverrideView": {
+          "additionalProperties": true,
           "description": "Dimension override currently applied by the client.",
           "properties": {
             "status": {
@@ -3589,6 +3631,7 @@
           "type": "object"
         },
         "DimensionProgress": {
+          "additionalProperties": true,
           "description": "Dimension progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -3671,6 +3714,7 @@
           "type": "object"
         },
         "ObjectiveClientOverrideView": {
+          "additionalProperties": true,
           "description": "Objective override currently applied by the client.",
           "properties": {
             "status": {
@@ -3702,6 +3746,7 @@
           "type": "object"
         },
         "ObjectiveProgress": {
+          "additionalProperties": true,
           "description": "Objective progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -3763,6 +3808,7 @@
           "type": "object"
         },
         "ProgressView": {
+          "additionalProperties": true,
           "description": "Objective and dimension progress of a session.",
           "properties": {
             "dimensions": {
@@ -3784,6 +3830,7 @@
           "type": "object"
         },
         "VersionInfo": {
+          "additionalProperties": true,
           "description": "Versions carried by every session response.",
           "properties": {
             "api_version": {
@@ -3808,6 +3855,7 @@
           "type": "object"
         }
       },
+      "additionalProperties": true,
       "description": "Next best questions, with `state_version` mirrored at the top level.",
       "properties": {
         "action": {
@@ -3978,6 +4026,7 @@
     "outputSchema": {
       "$defs": {
         "Candidate": {
+          "additionalProperties": true,
           "description": "A proposed question. ``rank`` 1 is the most relevant.",
           "properties": {
             "choices": {
@@ -4045,6 +4094,7 @@
           "type": "object"
         },
         "CandidateChoice": {
+          "additionalProperties": true,
           "description": "One published choice of a proposed question.",
           "properties": {
             "choice_id": {
@@ -4064,6 +4114,7 @@
           "type": "object"
         },
         "DimensionClientOverrideView": {
+          "additionalProperties": true,
           "description": "Dimension override currently applied by the client.",
           "properties": {
             "status": {
@@ -4103,6 +4154,7 @@
           "type": "object"
         },
         "DimensionProgress": {
+          "additionalProperties": true,
           "description": "Dimension progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -4185,6 +4237,7 @@
           "type": "object"
         },
         "ObjectiveClientOverrideView": {
+          "additionalProperties": true,
           "description": "Objective override currently applied by the client.",
           "properties": {
             "status": {
@@ -4216,6 +4269,7 @@
           "type": "object"
         },
         "ObjectiveProgress": {
+          "additionalProperties": true,
           "description": "Objective progress, before and after the client override.",
           "properties": {
             "client_override": {
@@ -4277,6 +4331,7 @@
           "type": "object"
         },
         "PendingDecisionView": {
+          "additionalProperties": true,
           "description": "A decision proposed and not resolved yet, with rehydrated candidates.",
           "properties": {
             "candidates": {
@@ -4299,6 +4354,7 @@
           "type": "object"
         },
         "ProgressView": {
+          "additionalProperties": true,
           "description": "Objective and dimension progress of a session.",
           "properties": {
             "dimensions": {
@@ -4320,6 +4376,7 @@
           "type": "object"
         },
         "PublicQuestionState": {
+          "additionalProperties": true,
           "description": "Everything the session knows about the questions already asked.",
           "properties": {
             "outcomes": {
@@ -4337,6 +4394,7 @@
           "type": "object"
         },
         "PublicTargetState": {
+          "additionalProperties": true,
           "description": "Public view of a target. ``coverage`` measures progress, never success.",
           "properties": {
             "coverage": {
@@ -4392,6 +4450,7 @@
           "type": "object"
         },
         "QuestionOutcomeRecord": {
+          "additionalProperties": true,
           "description": "Outcome of a question that was actually asked.",
           "properties": {
             "decision_id": {
@@ -4469,6 +4528,7 @@
           "type": "object"
         },
         "VersionInfo": {
+          "additionalProperties": true,
           "description": "Versions carried by every session response.",
           "properties": {
             "api_version": {
@@ -4493,6 +4553,7 @@
           "type": "object"
         }
       },
+      "additionalProperties": true,
       "description": "Public session state, with `state_version` mirrored at the top level.",
       "properties": {
         "client_reference": {
@@ -4687,6 +4748,7 @@
     },
     "name": "zelinqa_submit_feedback",
     "outputSchema": {
+      "additionalProperties": true,
       "description": "Acknowledgement of a recorded conversation outcome.",
       "properties": {
         "feedback_id": {

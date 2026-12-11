@@ -924,3 +924,14 @@ async def test_advanced_text_block_matches_the_structured_result(
 
     text = "".join(block.text for block in result.content if isinstance(block, TextContent))
     assert json.loads(text) == result.structured_content
+
+
+async def test_advanced_mode_passes_the_full_contract_state(client: FakeRuntimeClient) -> None:
+    # Advanced mode is the full state: fields the API adds later reach the host.
+    client.queue("get_session", {**SESSION_NEUVE, "new_contract_field": "kept"})
+
+    async with connect(client) as session:
+        result = structured(await call_tool(session, "zelinqa_get_session", session_id=SESSION_ID))
+
+    assert result["new_contract_field"] == "kept"
+    assert result["state_version"] == 0
