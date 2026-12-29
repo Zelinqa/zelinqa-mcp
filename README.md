@@ -147,22 +147,22 @@ The model calls `zelinqa_start`, asks the returned question in its own words, pa
 ▶ zelinqa_feedback        {"conversation": "lead-42", "result": "success"}
 ```
 
-Calling `zelinqa_next_question` without a reply only redisplays the pending question. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. When it knows a visitor attribute, for example the customer type, pass it to `zelinqa_start` as `attributes` (`{"Customer type": "Business"}`): its linked question is never asked and only the questions filed under that value, or asked to everyone, can come up. Something useful said outside a question goes to `zelinqa_adjust` as `summary`. `zelinqa_describe` lists the attribute, dimension and information IDs the project accepts. `zelinqa_adjust` can replace the pending question, for example when the information it asked for is now known: always ask the question it returns. The full answering rules are in [docs/operations.md](docs/operations.md).
+Calling `zelinqa_next_question` without a reply redisplays the pending question, or requests one if none is pending. When a CRM already knows an answer, `zelinqa_adjust` records it without asking. When it knows a visitor attribute, for example the customer type, pass it to `zelinqa_start` as `attributes` (`{"Customer type": "Business"}`): its linked question is never asked and only the questions filed under that value, or asked to everyone, can come up. Something useful said outside a question goes to `zelinqa_adjust` as `summary`. `zelinqa_describe` lists the attribute, dimension and information IDs the project accepts. `zelinqa_adjust` can replace the pending question, for example when the information it asked for is now known. When the person corrects an answer after the conversation stopped with `no_question_available`, send the correction with `zelinqa_adjust`: it can reopen the conversation and return the next question. Always ask the question it returns. The full answering rules are in [docs/operations.md](docs/operations.md).
 
 ## Tools
 
 | Tool | What it does |
 |---|---|
 | `zelinqa_start` | Start or recover a named conversation and return its first or pending question; optional visitor `attributes` |
-| `zelinqa_next_question` | Record the person's reply and return the next question; without a reply, redisplay the pending question without a new turn |
-| `zelinqa_adjust` | Report a context `summary`, confirmed data, visitor attributes, dimension statuses or an objective override without consuming a turn |
+| `zelinqa_next_question` | Record the person's reply and return the next question; without a reply, redisplay the pending question, or request one if none is pending, without a new turn |
+| `zelinqa_adjust` | Report a context `summary`, confirmed data, visitor attributes, dimension statuses or an objective override without consuming a turn; return the question to ask |
 | `zelinqa_describe` | List the visitor attributes and their values, the dimensions and the information the project accepts; read-only, needs the `configuration:read` scope |
 | `zelinqa_status` | Refresh progress, the visitor attributes already known and the pending question |
 | `zelinqa_feedback` | Record an observed business result: success, partial or failure |
 | `zelinqa_forget` | Free the local handle; does **not** delete API data |
 | `zelinqa_add_context` | Deprecated: use `zelinqa_adjust` with `summary`; removed in 2.0 |
 
-Every tool publishes a title, annotations (read-only or not) and an output schema. Results carry question text, ranks, choice labels, objective progress and counters, always with the same keys: next-decision results fill `action`, the stop reason, warnings and degraded-mode reasons; reads and updates fill `status`. At `max_turns` the result has `action: "stop"` and `stop_reason: "max_turns_reached"`, and later calls return the same stop. Reaching the turn limit is not proof that the objective was achieved.
+Every tool publishes a title, annotations (read-only or not) and an output schema. Results carry question text, ranks, choice labels, objective progress and counters, always with the same keys: a call that requests the next question fills `action`, the stop reason, warnings and degraded-mode reasons; reads and other updates fill `status`. At `max_turns` the result has `action: "stop"` and `stop_reason: "max_turns_reached"`, and later calls return the same stop. Reaching the turn limit is not proof that the objective was achieved.
 
 | Also available | Purpose |
 |---|---|

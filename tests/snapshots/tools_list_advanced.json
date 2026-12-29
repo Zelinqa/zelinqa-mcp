@@ -6,7 +6,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Apply context or known data without consuming a turn: messages that did not go through Zelinqa (`context_update`), or values your system already knows (`client_updates`: data, visitor attributes, dimension or objective overrides). The pending decision is then recomputed: same candidates keep their `decision_id`, otherwise `pending_decision` carries a new decision, so ask the question it returns. Needs `context_update` or `client_updates`.",
+    "description": "Apply context or known data without consuming a turn: messages that did not go through Zelinqa (`context_update`), or values your system already knows (`client_updates`: data, visitor attributes, dimension or objective overrides). The pending decision is then recomputed: same candidates keep their `decision_id`, otherwise `pending_decision` carries a new decision, so ask the question it returns. If it is null while `status` is active, call zelinqa_next. Needs `context_update` or `client_updates`.",
     "inputSchema": {
       "$defs": {
         "ClientUpdatesInput": {

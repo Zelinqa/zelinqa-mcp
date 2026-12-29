@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.1 — 2026-12-29
+
+- `zelinqa_adjust` and `zelinqa_add_context` return the next question when a
+  correction reopens a conversation that had stopped with
+  `no_question_available`. They used to return an empty `questions` list with
+  `status: "active"`, which read as the end of the conversation. The question is
+  requested only when none is pending and the conversation is active, and no
+  turn is consumed. The result then carries `action`, as after a reply, and
+  keeps `attributes`.
+- `zelinqa_start` on an existing conversation keeps `attributes` when it has to
+  request a question; it returned `null`.
+- When an update succeeds but the request for the next question fails, the error
+  says that the update was applied and must not be sent again.
+- Tool descriptions, server instructions, READMEs and skill describe this case.
+  In advanced mode, `zelinqa_apply_events` still does not select a question:
+  when it returns `status: "active"` with a null `pending_decision`, call
+  `zelinqa_next`.
+
 ## 1.2.0 — 2026-12-11
 
 - The business view gains `attributes`, the visitor attributes whose value is

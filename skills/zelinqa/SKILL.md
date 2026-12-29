@@ -19,6 +19,9 @@ first; it is the reference.
 `zelinqa_adjust` (known data, visitor attributes, or a `summary` of something
 said outside a question), `zelinqa_describe` (the IDs the project accepts) and
 `zelinqa_status` help along the way and consume no turn. `zelinqa_adjust` can
-replace the pending question: always ask the question returned by the last call. Never invent an answer, an outcome, a
-value or an ID; keep warnings visible; never ask the person for a session ID or
-an API key.
+replace the pending question: always ask the question returned by the last call.
+If the person corrects an answer after the conversation stopped with
+`no_question_available`, send the correction with `zelinqa_adjust`: it can
+reopen the conversation and return the next question. Never invent an answer, an
+outcome, a value or an ID; keep warnings visible; never ask the person for a
+session ID or an API key.
