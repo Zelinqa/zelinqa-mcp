@@ -62,7 +62,7 @@ in your own words.
 and reports objective_achieved in `warnings`. `action: "stop"` ends the \
 conversation: `stop_reason` is max_turns_reached (the session reached \
 `max_turns`; later calls return the same stop) or no_question_available (no \
-question is left at all).
+question is left, unless a later correction reopens the session).
 5. zelinqa_submit_feedback once the conversation produced its real outcome.
 
 Answering:
@@ -86,7 +86,9 @@ stop asking is your call, not Zelinqa's.
 Use zelinqa_apply_events to feed context or known data without consuming a turn. \
 It can replace the pending decision: ask the question it returns. If you had \
 already asked the replaced question, send its reply with the replaced \
-`decision_id`: it is accepted once. zelinqa_describe lists the attributes, \
+`decision_id`: it is accepted once. After a no_question_available stop, a \
+correction can set `status` back to active with a null `pending_decision`: call \
+zelinqa_next to get the question. zelinqa_describe lists the attributes, \
 dimensions and information IDs this project accepts."""
 
 _CREATE_SESSION_DESCRIPTION = """\
@@ -116,7 +118,8 @@ through Zelinqa (`context_update`), or values your system already knows \
 (`client_updates`: data, visitor attributes, dimension or objective \
 overrides). The pending decision is then recomputed: same candidates keep \
 their `decision_id`, otherwise `pending_decision` carries a new decision, so \
-ask the question it returns. Needs `context_update` or `client_updates`."""
+ask the question it returns. If it is null while `status` is active, call \
+zelinqa_next. Needs `context_update` or `client_updates`."""
 
 _GET_SESSION_DESCRIPTION = """\
 Read the public state of a session: status, turn counters, question outcomes, \

@@ -14,8 +14,9 @@ and how the test suites are run.
   asking a candidate other than rank 1; it defaults to 1.
 - Never invent an answer or outcome. A reply with no pending question is an error.
 - Invalid local answers leave the pending question unchanged and can be corrected
-  without an API call. Calling `zelinqa_next_question` without reply fields only
-  redisplays the pending question and does not consume a turn.
+  without an API call. Calling `zelinqa_next_question` without reply fields
+  redisplays the pending question, or requests one if none is pending in an
+  active conversation. It does not consume a turn.
 - Session, decision and question IDs, as well as state versions, are never tool
   inputs in the default mode.
 
@@ -56,6 +57,13 @@ the API recomputes the pending question on that state, without a model call:
   question is withdrawn;
 - if no question is left, the conversation stops.
 
+A correction sent after a `no_question_available` stop can set the conversation
+back to active without selecting a question. `zelinqa_adjust` then requests the
+next question itself, once and without consuming a turn, and returns it with
+`action: "ask"`. If there is still nothing to ask, it returns `action: "stop"`
+and the stop reason. No question is requested when one is already pending, or
+when the conversation is still finished or stopped after the update.
+
 Always ask the question returned by the last call. Prefer applying known data
 before asking. If the person already answered a question that was then
 replaced, send that answer as `summary` in `zelinqa_adjust`, not with
@@ -65,12 +73,15 @@ question currently pending.
 ## What results contain
 
 Results include question text, ranks, choice labels, objective progress and
-counters, always under the same keys. Next-decision results fill `action`, the
-stop reason, warnings and degraded-mode reasons; reads and updates fill
-`status` and leave the others null or empty. Reads and updates also fill
-`attributes`, the visitor attributes whose value is known (`id`, `name`,
-`values`, `source`: `client` or `inferred`); after a reply it is null. Every
-tool publishes this shape as its output schema. The full target and ID maps are deliberately absent.
+counters, always under the same keys. A call that requests the next question
+fills `action`, the stop reason, warnings and degraded-mode reasons; reads and
+other updates fill `status` and leave the others null or empty. `questions` is
+empty when the conversation is finished or stopped. If `zelinqa_status` returns
+no question while `status` is `active`, call `zelinqa_next_question` without a
+reply to request it. Reads and all updates also fill `attributes`, the visitor
+attributes whose value is known (`id`, `name`, `values`, `source`: `client` or
+`inferred`); after a reply it is null. Every tool publishes this shape as its
+output schema. The full target and ID maps are deliberately absent.
 
 At `max_turns`, the result has `action: "stop"` and
 `stop_reason: "max_turns_reached"`, and later calls return the same stop.
@@ -88,6 +99,10 @@ Reaching the turn limit is **not** proof of objective completion.
   the pending question before answering again. Errors are not hidden. A request
   the API refused as invalid (HTTP 400 or 422, for example `attribute_unknown`)
   applied nothing: correct it and call again, no `zelinqa_status` needed.
+- An update can succeed while the request for the next question fails. The error
+  then says that the update was applied: do not send it again. Call
+  `zelinqa_status`, then `zelinqa_next_question` without a reply if no question
+  is pending.
 - Names are process-local. For restart persistence the host must retain the API
   session ID and inject `ZELINQA_SESSION_ID` and `ZELINQA_CONVERSATION` outside
   the model.
@@ -114,6 +129,11 @@ scopes.
 accepted once by `zelinqa_next`: the reply goes to its question if that question
 is still a candidate, otherwise it is read as context, without recording an
 outcome or consuming a turn.
+
+After a `no_question_available` stop, a correction sent with
+`zelinqa_apply_events` can set `status` back to `active` with a null
+`pending_decision`. Call `zelinqa_next` without a `previous_turn` to get the
+question.
 
 ## Tests
 

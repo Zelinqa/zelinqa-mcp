@@ -148,17 +148,22 @@ class KnownAttribute(BaseModel):
 class BusinessView(BaseModel):
     """The conversation as the agent needs it. Every key is always present."""
 
-    questions: list[QuestionView] = Field(description="Ranked questions; empty when none is left.")
+    questions: list[QuestionView] = Field(
+        description=(
+            "Ranked questions; empty when the conversation is finished or stopped. If empty "
+            "while status is active, call zelinqa_next_question without a reply."
+        )
+    )
     progress: ObjectiveProgress
     turn_count: int
     turns_remaining: int
     degraded: bool
     action: Literal["ask", "stop"] | None = Field(
-        description="After a reply: ask or stop. Null after a read or an update."
+        description="ask or stop when the call requested the next question; null otherwise."
     )
     stop_reason: StopReason | None = Field(description="Why action is stop; null otherwise.")
     status: SessionStatus | None = Field(
-        description="After a read or an update: the session status. Null after a reply."
+        description="The session status after a read or an update; null when action is set."
     )
     warnings: list[WarningCode]
     degraded_reasons: list[DegradedReason]
@@ -190,7 +195,7 @@ The loop
 3. When the person replies, zelinqa_next_question with their exact words (open
    question) or the exact choice labels (closed question). It records the answer
    and returns the next question. Called without a reply, it returns the pending
-   question again without consuming a turn.
+   question, or requests one if none is pending, without consuming a turn.
 4. Repeat until action is "stop" or the objective is achieved, then
    zelinqa_feedback with the real business result. At max_turns, action is
    "stop" with stop_reason "max_turns_reached": the last reply is recorded and
@@ -212,13 +217,16 @@ Also available, none consumes a turn
 - zelinqa_describe: the attribute, dimension and information IDs this project
   accepts. Use only those; never guess an ID.
 - zelinqa_status: the pending question, progress and the visitor attributes
-  already known, to resynchronise after an error or a conflict.
+  already known, to resynchronise after an error or a conflict. If it returns no
+  question while status is active, call zelinqa_next_question without a reply.
 - zelinqa_forget: free this process's memory; server data is kept.
 
 zelinqa_adjust can replace the pending question, for example when the
-information it asked for is now known. Always ask the question it returns. If
-the person already answered a question that was replaced, send that answer as a
-summary in zelinqa_adjust, not with zelinqa_next_question.
+information it asked for is now known. When the person corrects an answer after
+stop_reason "no_question_available", send the correction with zelinqa_adjust: it
+can reopen the conversation. Always ask the question it returns. If the person
+already answered a question that was replaced, send that answer as a summary in
+zelinqa_adjust, not with zelinqa_next_question.
 
 Rules
 - Never invent an answer, an outcome, a value or an ID.
@@ -317,6 +325,12 @@ def business_view(response: NextResponse | SessionStateResponse) -> BusinessView
     )
 
 
+UPDATE_APPLIED_HINT = (
+    "the update was applied: do not send it again. Call zelinqa_status, then "
+    "zelinqa_next_question without a reply if no question is pending"
+)
+
+
 def rejected_before_applying(error: BaseException) -> bool:
     """A 400 or 422 refusal: the API applied nothing, so the local view still holds.
 
@@ -408,13 +422,38 @@ def build_business_server(
         finally:
             entry.lock.release()
 
-    async def ensure_question(entry: Entry) -> BusinessView:
+    async def ensure_question(entry: Entry, *, keep_attributes: bool = False) -> BusinessView:
+        """Request a question only if none is pending and the conversation is not over.
+
+        No reply is sent, so no turn is consumed.
+        """
         if (
             entry.session.pending_decision is None
             and entry.view.action != "stop"
             and entry.view.status not in {"completed", "stopped"}
         ):
+            known = entry.view.attributes
             entry.view = business_view(await entry.session.next())
+            if keep_attributes:
+                # Nothing was said since the read or update that returned them.
+                entry.view = entry.view.model_copy(update={"attributes": known})
+        return entry.view
+
+    async def update_and_ensure_question(entry: Entry, **updates: Any) -> BusinessView:
+        """Apply one update, then request a question if it left none pending.
+
+        A correction can reopen a stopped conversation without selecting a question.
+        """
+        updated = entry.view = business_view(await entry.session.apply_events(**updates))
+        try:
+            with translated_errors(business=True):
+                view = await ensure_question(entry, keep_attributes=True)
+        except ToolError as error:
+            # Even a 400 or 422 requires a refresh here: the update is recorded, so
+            # "nothing was applied" would invite the agent to send it twice.
+            raise ToolError(f"{error} — {UPDATE_APPLIED_HINT}") from error
+        if updated.degraded and not view.degraded:
+            entry.view = view.model_copy(update={"degraded": True})
         return entry.view
 
     async def apply_updates(
@@ -462,13 +501,9 @@ def build_business_server(
                 ).wire()
         context_update = {"mode": "summary", "text": summary} if summary is not None else None
         async with mutation(conversation) as entry:
-            entry.view = business_view(
-                await entry.session.apply_events(
-                    context_update=cast(Any, context_update),
-                    client_updates=cast(Any, client_updates),
-                )
+            return await update_and_ensure_question(
+                entry, context_update=context_update, client_updates=client_updates
             )
-            return entry.view
 
     @server.tool(
         name="zelinqa_start",
@@ -511,17 +546,18 @@ def build_business_server(
             if attributes is not None and not created:
                 # An existing conversation: the values are applied as an update,
                 # without consuming a turn.
-                entry.view = business_view(
-                    await entry.session.apply_events(client_updates={"attributes": attributes})
+                return await update_and_ensure_question(
+                    entry, client_updates={"attributes": attributes}
                 )
-            return await ensure_question(entry)
+            return await ensure_question(entry, keep_attributes=not created)
 
     @server.tool(
         name="zelinqa_next_question",
         title="Next question",
         description=(
             "Report the person's reply to the pending question and get the next one. "
-            "Without a reply, returns the pending question without consuming a turn. "
+            "Without a reply, returns the pending question, or requests one if none is "
+            "pending, without consuming a turn. "
             "Use exact displayed choice labels; never invent an outcome. "
             "For an open question, send the person's words; an outcome alone is refused "
             "except refused or asked_no_answer."
@@ -573,8 +609,9 @@ def build_business_server(
         title="Add context (Deprecated)",
         description=(
             "Deprecated: use zelinqa_adjust with summary; removed in 2.0. "
-            "Reports extra conversation context without asking a question or consuming a "
-            "turn. The pending question can change as a result: ask the question returned."
+            "Reports extra conversation context without consuming a turn. The question to "
+            "ask can change, and a correction can reopen a stopped conversation: ask the "
+            "question returned."
         ),
         annotations=WRITES,
     )
@@ -585,12 +622,12 @@ def build_business_server(
         name="zelinqa_adjust",
         title="Adjust conversation",
         description=(
-            "Report what your system already knows, without asking a question or consuming "
-            "a turn: a `summary` of something said outside a question, confirmed `data`, "
-            "visitor `attributes`, dimension statuses or an `objective` override. Use the IDs "
-            "zelinqa_describe lists; never invent values or mark an unverified result "
-            "achieved. The pending question can change, for example when it asked for data "
-            "that is now known: ask the question returned."
+            "Report what your system already knows, without consuming a turn: a `summary` of "
+            "something said outside a question, confirmed `data`, visitor `attributes`, "
+            "dimension statuses or an `objective` override. Use the IDs zelinqa_describe "
+            "lists; never invent values or mark an unverified result achieved. The question "
+            "to ask can change, for example when it asked for data that is now known, and a "
+            "correction can reopen a stopped conversation: ask the question returned."
         ),
         annotations=WRITES,
     )
@@ -625,7 +662,7 @@ def build_business_server(
     @server.tool(
         name="zelinqa_status",
         title="Conversation status",
-        description="Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+        description="Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer. If status is active and no question is returned, call zelinqa_next_question without a reply.",
         annotations=READ_ONLY,
     )
     async def status(conversation: Conversation) -> BusinessView:

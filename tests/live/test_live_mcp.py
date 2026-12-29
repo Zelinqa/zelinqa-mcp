@@ -116,6 +116,7 @@ async def test_full_turn_loop() -> None:
             "zelinqa_next",
             "zelinqa_apply_events",
             "zelinqa_get_session",
+            "zelinqa_describe",
             "zelinqa_submit_feedback",
         }
         assert key not in listed.model_dump_json()

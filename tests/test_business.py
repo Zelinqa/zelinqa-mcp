@@ -4,7 +4,12 @@ import json
 import anyio
 import pytest
 from mcp.client import Client
-from zelinqa.errors import ZelinqaConnectionError, ZelinqaStateVersionConflictError
+from zelinqa.errors import (
+    ZelinqaAPIError,
+    ZelinqaConnectionError,
+    ZelinqaServerError,
+    ZelinqaStateVersionConflictError,
+)
 
 from zelinqa_mcp.business import GUIDE, INTEGRATION_CHECK, build_business_server
 from zelinqa_mcp.server import build_server
@@ -214,6 +219,202 @@ async def test_out_of_turn_update_returns_the_replacement_question(tool, argumen
     assert turn["decision_id"] == "dec_8b31"
     assert turn["question_id"] == "q_delai"
     assert turn["structured_answer"]["choice_ids"] == ["choice_1m"]
+
+
+CORRECTIONS = [
+    pytest.param("zelinqa_adjust", {"data": [{"id": "annual_budget", "value": 2500}]}, id="adjust"),
+    pytest.param(
+        "zelinqa_add_context", {"summary": "The budget is 2,500 euros."}, id="add_context"
+    ),
+]
+
+
+def reopened_state(**overrides):
+    """State after a correction sent once the conversation had stopped.
+
+    `/events` sets the session back to active, but selects no question.
+    """
+    state = copy.deepcopy(SESSION_NEUVE)
+    for field in ("versions", "turn_count", "turns_remaining", "progress"):
+        state[field] = copy.deepcopy(ARRET_SANS_QUESTION[field])
+    state["versions"]["state_version"] += 1
+    return {**state, **overrides}
+
+
+def decision_after(state):
+    decision = copy.deepcopy(DECISION_NORMALE)
+    for field in ("turn_count", "turns_remaining"):
+        decision[field] = state[field]
+    decision["versions"]["state_version"] = state["versions"]["state_version"] + 1
+    return decision
+
+
+def stopped_client(*events):
+    """A conversation whose first `/next` answers `no_question_available`."""
+    return (
+        FakeRuntimeClient()
+        .queue("create_session", SESSION_NEUVE)
+        .queue("next", ARRET_SANS_QUESTION)
+        .queue("apply_events", *events)
+    )
+
+
+@pytest.mark.parametrize(("tool", "arguments"), CORRECTIONS)
+async def test_a_correction_after_no_question_available_returns_a_question(tool, arguments):
+    reopened = reopened_state()
+    fake = stopped_client(reopened).queue("next", decision_after(reopened), ARRET_SANS_QUESTION)
+
+    async with Client(build_server(lambda: fake)) as client:
+        stopped = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        assert stopped["action"] == "stop"
+        assert stopped["stop_reason"] == "no_question_available"
+
+        corrected = structured(await client.call_tool(tool, {"conversation": "demo", **arguments}))
+        assert [question["text"] for question in corrected["questions"]] == [
+            candidate["text"] for candidate in DECISION_NORMALE["candidates"]
+        ]
+        assert corrected["action"] == "ask"
+        assert corrected["stop_reason"] is None
+        assert corrected["turn_count"] == stopped["turn_count"]
+        assert corrected["turns_remaining"] == stopped["turns_remaining"]
+
+        # The question is requested once, on the updated state, with no reply in it.
+        assert len(fake.calls_to("apply_events")) == 1
+        assert len(fake.calls_to("next")) == 2
+        requested = fake.calls_to("next")[-1].kwargs
+        assert requested["state_version"] == reopened["versions"]["state_version"]
+        assert requested["previous_turn"] is None
+        assert requested["context_update"] is None
+        assert requested["client_updates"] is None
+
+        # The conversation goes on: the reply is attached to the new question.
+        structured(
+            await client.call_tool(
+                "zelinqa_next_question", {"conversation": "demo", "user_text": "2,500 euros"}
+            )
+        )
+    turn = fake.calls_to("next")[-1].kwargs["previous_turn"]
+    assert turn.decision_id == DECISION_NORMALE["decision_id"]
+
+
+@pytest.mark.parametrize("status", ["completed", "stopped"])
+@pytest.mark.parametrize(("tool", "arguments"), CORRECTIONS)
+async def test_an_update_requests_no_question_for_a_finished_conversation(tool, arguments, status):
+    fake = stopped_client(reopened_state(status=status))
+
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        result = structured(await client.call_tool(tool, {"conversation": "demo", **arguments}))
+
+    assert result["questions"] == []
+    assert result["status"] == status
+    assert len(fake.calls_to("next")) == 1, "only the first question was requested"
+
+
+@pytest.mark.parametrize(("tool", "arguments"), CORRECTIONS)
+async def test_an_update_requests_no_question_when_one_is_pending(tool, arguments):
+    fake = fixture_client().queue("apply_events", updated_state())
+
+    async with Client(build_server(lambda: fake)) as client:
+        started = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        result = structured(await client.call_tool(tool, {"conversation": "demo", **arguments}))
+
+    assert result["questions"] == started["questions"]
+    assert result["status"] == "active"
+    assert len(fake.calls_to("next")) == 1, "only the first question was requested"
+
+
+@pytest.mark.parametrize("stop", [ARRET_SANS_QUESTION, DECISION_APRES_MAX_TURNS])
+async def test_an_update_that_reopens_nothing_returns_the_stop_and_never_loops(stop):
+    fake = stopped_client(reopened_state()).queue("next", stop)
+
+    async with Client(build_server(lambda: fake)) as client:
+        args = {"conversation": "demo"}
+        structured(await client.call_tool("zelinqa_start", args))
+        result = structured(await client.call_tool("zelinqa_adjust", {**args, "summary": "Hi."}))
+        assert result["questions"] == []
+        assert result["action"] == "stop"
+        assert result["stop_reason"] == stop["stop_reason"]
+        assert len(fake.calls_to("next")) == 2
+
+        # The stop is known: asking again does not call the API.
+        for tool in ("zelinqa_start", "zelinqa_next_question"):
+            assert structured(await client.call_tool(tool, args)) == result
+    assert len(fake.calls_to("next")) == 2
+
+
+@pytest.mark.parametrize(
+    ("failure", "code"),
+    [
+        (ZelinqaConnectionError("Network interrupted"), "connection_error"),
+        (ZelinqaServerError("boom", status_code=500, code="internal_error"), "internal_error"),
+        # A refusal of `/next` says nothing about the update, already applied.
+        (ZelinqaAPIError("refused", status_code=422, code="invalid_state"), "invalid_state"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        *CORRECTIONS,
+        pytest.param("zelinqa_start", {"attributes": {"Customer type": "Business"}}, id="start"),
+    ],
+)
+async def test_a_failed_question_after_an_update_never_replays_the_update(
+    tool, arguments, failure, code
+):
+    reopened = reopened_state(attributes=[KNOWN_ATTRIBUTE])
+    fake = (
+        stopped_client(reopened)
+        .queue("next", failure, decision_after(reopened))
+        .queue("get_session", reopened)
+    )
+
+    async with Client(build_server(lambda: fake)) as client:
+        args = {"conversation": "demo"}
+        structured(await client.call_tool("zelinqa_start", args))
+        message = error_text(await client.call_tool(tool, {**args, **arguments}))
+        assert code in message
+        assert "the update was applied: do not send it again" in message
+        assert "zelinqa_status" in message
+
+        # An immediate retry is refused before the API.
+        assert "refresh_required" in error_text(await client.call_tool(tool, {**args, **arguments}))
+        assert len(fake.calls_to("apply_events")) == 1
+
+        # Reading the state shows the update; the question is then requested again.
+        status = structured(await client.call_tool("zelinqa_status", args))
+        assert status["status"] == "active"
+        assert status["questions"] == []
+        assert status["attributes"] == [KNOWN_ATTRIBUTE]
+        result = structured(await client.call_tool("zelinqa_next_question", args))
+        assert result["action"] == "ask"
+        assert result["questions"]
+
+    assert len(fake.calls_to("apply_events")) == 1
+    assert [call.kwargs["state_version"] for call in fake.calls_to("next")] == [
+        SESSION_NEUVE["versions"]["state_version"],
+        reopened["versions"]["state_version"],
+        reopened["versions"]["state_version"],
+    ]
+
+
+async def test_a_question_whose_response_was_lost_is_found_by_status():
+    reopened = reopened_state()
+    fake = (
+        stopped_client(reopened)
+        .queue("next", ZelinqaConnectionError("Response lost"))
+        .queue("get_session", pending_state())
+    )
+
+    async with Client(build_server(lambda: fake)) as client:
+        args = {"conversation": "demo"}
+        structured(await client.call_tool("zelinqa_start", args))
+        error_text(await client.call_tool("zelinqa_adjust", {**args, "summary": "Hi."}))
+        status = structured(await client.call_tool("zelinqa_status", args))
+        assert status["questions"]
+        assert structured(await client.call_tool("zelinqa_next_question", args)) == status
+
+    assert len(fake.calls_to("next")) == 2, "the pending question is not requested again"
 
 
 async def test_adjust_rejects_missing_or_ambiguous_updates_before_api_call():
@@ -670,8 +871,6 @@ async def test_adjust_sends_visitor_attributes():
 
 
 async def test_unknown_attribute_value_is_explained_to_the_host():
-    from zelinqa.errors import ZelinqaAPIError
-
     fake = fixture_client().queue(
         "apply_events",
         ZelinqaAPIError(
@@ -845,8 +1044,6 @@ async def test_a_refused_update_does_not_block_the_conversation():
     ],
 )
 async def test_an_uncertain_outcome_still_requires_a_refresh(failure):
-    from zelinqa.errors import ZelinqaServerError
-
     failures = [failure, ZelinqaServerError("boom", status_code=500, code="internal_error")]
     for error in failures:
         fake = fixture_client().queue("apply_events", error, updated_state())
@@ -998,6 +1195,70 @@ async def test_an_update_returns_the_attributes_it_set():
         )
 
     assert updated["attributes"] == [KNOWN_ATTRIBUTE, inferred]
+
+
+async def test_an_update_keeps_the_attributes_when_it_requests_a_question():
+    reopened = reopened_state(attributes=[KNOWN_ATTRIBUTE])
+    fake = stopped_client(reopened).queue("next", decision_after(reopened), ARRET_SANS_QUESTION)
+    async with Client(build_server(lambda: fake)) as client:
+        args = {"conversation": "demo"}
+        structured(await client.call_tool("zelinqa_start", args))
+        updated = structured(
+            await client.call_tool(
+                "zelinqa_adjust", {**args, "attributes": {"Customer type": "Business"}}
+            )
+        )
+        again = structured(await client.call_tool("zelinqa_next_question", args))
+        replied = structured(
+            await client.call_tool("zelinqa_next_question", {**args, "user_text": "2,500 euros"})
+        )
+
+    assert updated["questions"]
+    assert updated["attributes"] == [KNOWN_ATTRIBUTE]
+    assert again == updated
+    # The reply may have changed them: null, never a stale list.
+    assert replied["attributes"] is None
+
+
+async def test_start_keeps_the_attributes_of_an_existing_conversation(monkeypatch):
+    reopened = reopened_state(attributes=[KNOWN_ATTRIBUTE])
+
+    # Attributes applied to a conversation this process already knows.
+    fake = stopped_client(reopened).queue("next", decision_after(reopened))
+    async with Client(build_server(lambda: fake)) as client:
+        args = {"conversation": "demo"}
+        structured(await client.call_tool("zelinqa_start", args))
+        updated = structured(
+            await client.call_tool(
+                "zelinqa_start", {**args, "attributes": {"Customer type": "Business"}}
+            )
+        )
+    assert updated["questions"]
+    assert updated["attributes"] == [KNOWN_ATTRIBUTE]
+
+    # A resumed session, active with no pending question.
+    monkeypatch.setenv("ZELINQA_SESSION_ID", "host-owned-id")
+    monkeypatch.setenv("ZELINQA_CONVERSATION", "demo")
+    fake = (
+        FakeRuntimeClient().queue("get_session", reopened).queue("next", decision_after(reopened))
+    )
+    async with Client(build_server(lambda: fake)) as client:
+        resumed = structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+    assert resumed["questions"]
+    assert resumed["attributes"] == [KNOWN_ATTRIBUTE]
+
+
+async def test_a_degraded_update_stays_visible_when_it_requests_a_question():
+    reopened = reopened_state(degraded=True)
+    fake = stopped_client(reopened).queue("next", decision_after(reopened))
+    async with Client(build_server(lambda: fake)) as client:
+        structured(await client.call_tool("zelinqa_start", {"conversation": "demo"}))
+        updated = structured(
+            await client.call_tool("zelinqa_adjust", {"conversation": "demo", "summary": "Hi."})
+        )
+
+    assert updated["questions"]
+    assert updated["degraded"] is True
 
 
 async def test_no_known_attribute_is_an_empty_list_after_a_read():

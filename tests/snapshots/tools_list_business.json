@@ -6,7 +6,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Deprecated: use zelinqa_adjust with summary; removed in 2.0. Reports extra conversation context without asking a question or consuming a turn. The pending question can change as a result: ask the question returned.",
+    "description": "Deprecated: use zelinqa_adjust with summary; removed in 2.0. Reports extra conversation context without consuming a turn. The question to ask can change, and a correction can reopen a stopped conversation: ask the question returned.",
     "inputSchema": {
       "properties": {
         "conversation": {
@@ -244,7 +244,7 @@
               "type": "null"
             }
           ],
-          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "description": "ask or stop when the call requested the next question; null otherwise.",
           "title": "Action"
         },
         "attributes": {
@@ -290,7 +290,7 @@
           "$ref": "#/$defs/ObjectiveProgress"
         },
         "questions": {
-          "description": "Ranked questions; empty when none is left.",
+          "description": "Ranked questions; empty when the conversation is finished or stopped. If empty while status is active, call zelinqa_next_question without a reply.",
           "items": {
             "$ref": "#/$defs/QuestionView"
           },
@@ -314,7 +314,7 @@
               "type": "null"
             }
           ],
-          "description": "After a read or an update: the session status. Null after a reply.",
+          "description": "The session status after a read or an update; null when action is set.",
           "title": "Status"
         },
         "stop_reason": {
@@ -389,7 +389,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Report what your system already knows, without asking a question or consuming a turn: a `summary` of something said outside a question, confirmed `data`, visitor `attributes`, dimension statuses or an `objective` override. Use the IDs zelinqa_describe lists; never invent values or mark an unverified result achieved. The pending question can change, for example when it asked for data that is now known: ask the question returned.",
+    "description": "Report what your system already knows, without consuming a turn: a `summary` of something said outside a question, confirmed `data`, visitor `attributes`, dimension statuses or an `objective` override. Use the IDs zelinqa_describe lists; never invent values or mark an unverified result achieved. The question to ask can change, for example when it asked for data that is now known, and a correction can reopen a stopped conversation: ask the question returned.",
     "inputSchema": {
       "$defs": {
         "DataUpdateInput": {
@@ -820,7 +820,7 @@
               "type": "null"
             }
           ],
-          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "description": "ask or stop when the call requested the next question; null otherwise.",
           "title": "Action"
         },
         "attributes": {
@@ -866,7 +866,7 @@
           "$ref": "#/$defs/ObjectiveProgress"
         },
         "questions": {
-          "description": "Ranked questions; empty when none is left.",
+          "description": "Ranked questions; empty when the conversation is finished or stopped. If empty while status is active, call zelinqa_next_question without a reply.",
           "items": {
             "$ref": "#/$defs/QuestionView"
           },
@@ -890,7 +890,7 @@
               "type": "null"
             }
           ],
-          "description": "After a read or an update: the session status. Null after a reply.",
+          "description": "The session status after a read or an update; null when action is set.",
           "title": "Status"
         },
         "stop_reason": {
@@ -1224,7 +1224,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Report the person's reply to the pending question and get the next one. Without a reply, returns the pending question without consuming a turn. Use exact displayed choice labels; never invent an outcome. For an open question, send the person's words; an outcome alone is refused except refused or asked_no_answer.",
+    "description": "Report the person's reply to the pending question and get the next one. Without a reply, returns the pending question, or requests one if none is pending, without consuming a turn. Use exact displayed choice labels; never invent an outcome. For an open question, send the person's words; an outcome alone is refused except refused or asked_no_answer.",
     "inputSchema": {
       "properties": {
         "assistant_text": {
@@ -1537,7 +1537,7 @@
               "type": "null"
             }
           ],
-          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "description": "ask or stop when the call requested the next question; null otherwise.",
           "title": "Action"
         },
         "attributes": {
@@ -1583,7 +1583,7 @@
           "$ref": "#/$defs/ObjectiveProgress"
         },
         "questions": {
-          "description": "Ranked questions; empty when none is left.",
+          "description": "Ranked questions; empty when the conversation is finished or stopped. If empty while status is active, call zelinqa_next_question without a reply.",
           "items": {
             "$ref": "#/$defs/QuestionView"
           },
@@ -1607,7 +1607,7 @@
               "type": "null"
             }
           ],
-          "description": "After a read or an update: the session status. Null after a reply.",
+          "description": "The session status after a read or an update; null when action is set.",
           "title": "Status"
         },
         "stop_reason": {
@@ -1950,7 +1950,7 @@
               "type": "null"
             }
           ],
-          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "description": "ask or stop when the call requested the next question; null otherwise.",
           "title": "Action"
         },
         "attributes": {
@@ -1996,7 +1996,7 @@
           "$ref": "#/$defs/ObjectiveProgress"
         },
         "questions": {
-          "description": "Ranked questions; empty when none is left.",
+          "description": "Ranked questions; empty when the conversation is finished or stopped. If empty while status is active, call zelinqa_next_question without a reply.",
           "items": {
             "$ref": "#/$defs/QuestionView"
           },
@@ -2020,7 +2020,7 @@
               "type": "null"
             }
           ],
-          "description": "After a read or an update: the session status. Null after a reply.",
+          "description": "The session status after a read or an update; null when action is set.",
           "title": "Status"
         },
         "stop_reason": {
@@ -2094,7 +2094,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer.",
+    "description": "Refresh progress, the visitor attributes already known and the pending question. Read-only; also required after an interrupted call or conflict. Reconcile before sending another answer. If status is active and no question is returned, call zelinqa_next_question without a reply.",
     "inputSchema": {
       "properties": {
         "conversation": {
@@ -2324,7 +2324,7 @@
               "type": "null"
             }
           ],
-          "description": "After a reply: ask or stop. Null after a read or an update.",
+          "description": "ask or stop when the call requested the next question; null otherwise.",
           "title": "Action"
         },
         "attributes": {
@@ -2370,7 +2370,7 @@
           "$ref": "#/$defs/ObjectiveProgress"
         },
         "questions": {
-          "description": "Ranked questions; empty when none is left.",
+          "description": "Ranked questions; empty when the conversation is finished or stopped. If empty while status is active, call zelinqa_next_question without a reply.",
           "items": {
             "$ref": "#/$defs/QuestionView"
           },
@@ -2394,7 +2394,7 @@
               "type": "null"
             }
           ],
-          "description": "After a read or an update: the session status. Null after a reply.",
+          "description": "The session status after a read or an update; null when action is set.",
           "title": "Status"
         },
         "stop_reason": {
